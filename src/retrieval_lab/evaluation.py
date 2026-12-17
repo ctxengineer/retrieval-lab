@@ -4,13 +4,25 @@ import hashlib
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from math import log2
-from statistics import fmean
+from math import ceil, log2
+from statistics import fmean, median
+from time import perf_counter
 
 from pydantic import BaseModel
+from sqlalchemy import Connection
 
 from retrieval_lab.ingestion import chunk_document
-from retrieval_lab.models import BenchmarkConfig, Document, Metrics, QueryResult, Question, Report
+from retrieval_lab.models import (
+    BenchmarkConfig,
+    Comparison,
+    Document,
+    Metrics,
+    Performance,
+    QueryResult,
+    Question,
+    Report,
+    Strategy,
+)
 from retrieval_lab.retrieval import BM25Retriever, Retriever
 
 
@@ -35,11 +47,16 @@ def score(question: Question, ranking: list[str], *, top_k: int) -> Metrics:
 
 
 def evaluate(retriever: Retriever, questions: list[Question], *, top_k: int) -> list[QueryResult]:
-    results = []
+    retriever.search(questions[0].query, top_k=top_k)  # Untimed warm-up for each strategy.
+    results: list[QueryResult] = []
     for question in questions:
+        start = perf_counter()
         hits = retriever.search(question.query, top_k=top_k)
+        latency_ms = (perf_counter() - start) * 1000
         metrics = score(question, [hit.document_id for hit in hits], top_k=top_k)
-        results.append(QueryResult(question=question, hits=hits, metrics=metrics))
+        results.append(
+            QueryResult(question=question, hits=hits, metrics=metrics, latency_ms=latency_ms)
+        )
     return results
 
 
@@ -52,24 +69,54 @@ def _fingerprint(records: Sequence[BaseModel]) -> str:
 
 
 def benchmark(
-    documents: list[Document], questions: list[Question], config: BenchmarkConfig
-) -> Report:
+    connection: Connection,
+    documents: list[Document],
+    questions: list[Question],
+    config: BenchmarkConfig,
+    strategies: list[Strategy],
+) -> Report | Comparison:
     if not questions:
         raise ValueError("At least one question is required")
     documents = sorted(documents, key=lambda doc: doc.id)
     chunks = [chunk for doc in documents for chunk in chunk_document(doc, config)]
-    results = evaluate(BM25Retriever(chunks), questions, top_k=config.top_k)
-    return Report(
-        created_at=datetime.now(UTC),
-        config=config,
-        corpus_sha256=_fingerprint(documents),
-        dataset_sha256=_fingerprint(questions),
-        document_count=len(documents),
-        chunk_count=len(chunks),
-        metrics=Metrics(
-            recall=fmean(result.metrics.recall for result in results),
-            mrr=fmean(result.metrics.mrr for result in results),
-            ndcg=fmean(result.metrics.ndcg for result in results),
-        ),
-        queries=results,
-    )
+    corpus_sha256 = _fingerprint(documents)
+    dataset_sha256 = _fingerprint(questions)
+    reports: list[Report] = []
+    for strategy in strategies:
+        embeddings = None
+        if strategy == "vector":
+            from retrieval_lab.vector import VectorRetriever
+
+            retriever = VectorRetriever(connection)
+            start = perf_counter()
+            embeddings = retriever.index(chunks)
+        else:
+            start = perf_counter()
+            retriever = BM25Retriever(chunks)
+        index_ms = (perf_counter() - start) * 1000
+        results = evaluate(retriever, questions, top_k=config.top_k)
+        times = sorted(r.latency_ms for r in results if r.latency_ms is not None)
+        reports.append(
+            Report(
+                created_at=datetime.now(UTC),
+                strategy=strategy,
+                config=config,
+                corpus_sha256=corpus_sha256,
+                dataset_sha256=dataset_sha256,
+                document_count=len(documents),
+                chunk_count=len(chunks),
+                metrics=Metrics(
+                    recall=fmean(result.metrics.recall for result in results),
+                    mrr=fmean(result.metrics.mrr for result in results),
+                    ndcg=fmean(result.metrics.ndcg for result in results),
+                ),
+                performance=Performance(
+                    index_ms=index_ms,
+                    p50_ms=median(times),
+                    p95_ms=times[ceil(len(times) * 0.95) - 1],
+                    embeddings=embeddings,
+                ),
+                queries=results,
+            )
+        )
+    return reports[0] if len(reports) == 1 else Comparison(reports=reports)

@@ -27,7 +27,7 @@ def postgres_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Itera
     with engine.begin() as connection:
         connection.execute(CreateSchema(schema))
     try:
-        test_url = url.update_query_dict({"options": f"-csearch_path={schema}"})
+        test_url = url.update_query_dict({"options": f"-csearch_path={schema},public"})
         monkeypatch.setenv(
             "RETRIEVAL_LAB_DATABASE_URL", test_url.render_as_string(hide_password=False)
         )
@@ -46,12 +46,23 @@ def cli(*args: str, exit_code: int = 0) -> Result:
 
 def test_benchmark_workflow() -> None:
     cli(*INGEST)
-    report = json.loads(cli(*BENCHMARK, "--strategies", "bm25", "--format", "json").stdout)
-    assert report["metrics"] == pytest.approx({"recall": 0.8, "mrr": 0.8, "ndcg": 0.77194374})
-    assert report["queries"][0]["hits"][0]["document_id"] == "controllers/faults"
-    assert report["queries"][-1]["hits"] == []
-    assert json.loads(cli("report", "--format", "json").stdout) == report
+    comparison = json.loads(
+        cli(*BENCHMARK, "--strategies", "bm25,vector", "--format", "json").stdout
+    )
+    bm25, vector = comparison["reports"]
+    assert [bm25["strategy"], vector["strategy"]] == ["bm25", "vector"]
+    assert bm25["metrics"] == pytest.approx({"recall": 0.8, "mrr": 0.8, "ndcg": 0.77194374})
+    assert bm25["queries"][0]["hits"][0]["document_id"] == "controllers/faults"
+    # The paraphrase has no shared words with the relevant document.
+    assert bm25["queries"][-1]["hits"] == []
+    assert vector["queries"][-1]["hits"][0]["document_id"] == "controllers/faults"
+    assert vector["performance"]["embeddings"]["encoded"] == 4
+    assert json.loads(cli("report", "--format", "json").stdout) == comparison
     assert "Recall@5" in cli("report").stdout
+
+    rerun = json.loads(cli(*BENCHMARK, "--strategies", "vector", "--format", "json").stdout)
+    assert rerun["performance"]["embeddings"]["cached"] == 4
+    assert rerun["metrics"] == vector["metrics"]
 
 
 def test_chunked_retrieval(tmp_path: Path) -> None:
@@ -97,12 +108,12 @@ def test_invalid_dataset(tmp_path: Path) -> None:
 def test_collection_replacement(tmp_path: Path) -> None:
     cli(*INGEST)
     saved = json.loads(cli(*BENCHMARK, "--format", "json").stdout)
-    manual = tmp_path / "manual.md"
-    manual.write_text("<!-- empty -->")
+    manual = tmp_path / "manual.html"
+    manual.write_text("<script>hidden()</script>")
     assert "no searchable text" in cli("ingest", ".", exit_code=1).stderr
     assert json.loads(cli("report", "--format", "json").stdout) == saved
 
-    manual.write_text("# Gateway diagnostics")
+    manual.write_text("<h1>Gateway diagnostics</h1>")
     cli("ingest", ".")
     assert "No report" in cli("report", exit_code=1).stderr
     (tmp_path / "new.jsonl").write_text('{"id":"q","query":"gateway","relevance":{"manual":1}}')

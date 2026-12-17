@@ -1,9 +1,10 @@
 """Single-collection PostgreSQL workspace."""
 
 import os
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
+from pydantic import TypeAdapter
 from sqlalchemy import (
     JSON,
     URL,
@@ -17,8 +18,9 @@ from sqlalchemy import (
     make_url,
     select,
 )
+from sqlalchemy.schema import CreateTable
 
-from retrieval_lab.models import Document, Report
+from retrieval_lab.models import Comparison, Document, Report
 
 DEFAULT_DATABASE_URL = (
     "postgresql+psycopg://retrieval_lab:retrieval_lab@127.0.0.1:55432/retrieval_lab"
@@ -49,11 +51,13 @@ def database_url(variable: str = "RETRIEVAL_LAB_DATABASE_URL") -> URL:
 
 
 @contextmanager
-def workspace() -> Iterator[Connection]:
+def workspace() -> Generator[Connection]:
     engine = create_engine(database_url(), hide_parameters=True)
     try:
         with engine.begin() as connection:
-            metadata.create_all(connection)
+            # Always create in the first schema, even if another schema exposes the same names.
+            for table in metadata.sorted_tables:
+                connection.execute(CreateTable(table, if_not_exists=True))
             yield connection
     finally:
         engine.dispose()
@@ -70,11 +74,13 @@ def load_documents(connection: Connection) -> list[Document]:
     return [Document.model_validate(row) for row in rows]
 
 
-def save_report(connection: Connection, report: Report) -> None:
+def save_report(connection: Connection, report: Report | Comparison) -> None:
     connection.execute(reports.delete())
     connection.execute(reports.insert().values(id=1, payload=report.model_dump(mode="json")))
 
 
-def load_report(connection: Connection) -> Report | None:
+def load_report(connection: Connection) -> Report | Comparison | None:
     payload = connection.scalar(select(reports.c.payload).where(reports.c.id == 1))
-    return Report.model_validate(payload) if payload is not None else None
+    return (
+        TypeAdapter(Report | Comparison).validate_python(payload) if payload is not None else None
+    )

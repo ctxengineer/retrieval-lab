@@ -1,0 +1,145 @@
+"""Exact cosine search over a per-run chunk map and a persistent embedding cache."""
+
+import hashlib
+from itertools import batched
+from time import perf_counter
+from typing import Protocol
+
+from numpy import float32
+from numpy.typing import NDArray
+from pgvector.sqlalchemy import VECTOR
+from sqlalchemy import Column, Connection, Integer, MetaData, Table, Text, func, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.schema import CreateTable
+
+from retrieval_lab.models import Chunk, EmbeddingStats, SearchResult
+
+_MODEL = "sentence-transformers/multi-qa-MiniLM-L6-cos-v1"
+_REVISION = "b207367332321f8e44f96e224ef15bc607f4dbf0"
+
+_embeddings = Table(
+    "lab_embeddings",
+    MetaData(),
+    Column("key", Text, primary_key=True),
+    Column("embedding", VECTOR(384), nullable=False),
+)
+_chunks = Table(
+    "lab_search_chunks",
+    MetaData(),
+    Column("document_id", Text, nullable=False),
+    Column("chunk_index", Integer, nullable=False),
+    Column("key", Text, nullable=False),
+    prefixes=["TEMPORARY"],
+    postgresql_on_commit="DROP",
+)
+
+
+def _key(content: str) -> str:
+    return hashlib.sha256(f"{_MODEL}@{_REVISION}\0{content}".encode()).hexdigest()
+
+
+class _TextEncoder(Protocol):
+    def encode(
+        self,
+        inputs: str | list[str],
+        /,
+        *,
+        batch_size: int = 32,
+        normalize_embeddings: bool,
+        show_progress_bar: bool,
+    ) -> NDArray[float32]: ...
+
+
+class VectorRetriever:
+    _model: _TextEncoder
+
+    def __init__(self, connection: Connection) -> None:
+        try:
+            connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public"))
+        except DBAPIError as exc:
+            raise ValueError(
+                "Cannot enable pgvector. Use the Compose database or have an administrator "
+                "install the vector extension in PostgreSQL."
+            ) from exc
+
+        start = perf_counter()
+        from sentence_transformers import SentenceTransformer
+
+        self._connection = connection
+        try:
+            self._model = SentenceTransformer(_MODEL, revision=_REVISION, device="cpu")
+        except (OSError, RuntimeError) as exc:
+            raise ValueError(f"Cannot load {_MODEL} at {_REVISION}: {exc}") from exc
+        self._load_ms = (perf_counter() - start) * 1000
+
+    def index(self, chunks: list[Chunk]) -> EmbeddingStats:
+        conn = self._connection
+        conn.execute(CreateTable(_embeddings, if_not_exists=True))
+        conn.execute(CreateTable(_chunks))
+        texts: dict[str, str] = {}
+        rows: list[dict[str, str | int]] = []
+        for chunk in chunks:
+            key = _key(chunk.text)
+            texts[key] = chunk.text
+            rows.append({"document_id": chunk.document_id, "chunk_index": chunk.index, "key": key})
+        conn.execute(_chunks.insert(), rows)
+        missing = conn.scalars(
+            select(_chunks.c.key)
+            .outerjoin(_embeddings, _chunks.c.key == _embeddings.c.key)
+            .where(_embeddings.c.key.is_(None))
+            .distinct()
+            .order_by(_chunks.c.key)
+        ).all()
+        for keys in batched(missing, 256, strict=False):
+            vectors = self._model.encode(
+                [texts[key] for key in keys],
+                batch_size=32,
+                normalize_embeddings=True,
+                show_progress_bar=False,
+            )
+            conn.execute(
+                insert(_embeddings).on_conflict_do_nothing(),
+                [{"key": key, "embedding": v} for key, v in zip(keys, vectors, strict=True)],
+            )
+
+        conn.execute(text("ANALYZE lab_search_chunks"))
+        return EmbeddingStats(
+            model=_MODEL,
+            revision=_REVISION,
+            device="cpu",
+            load_ms=self._load_ms,
+            encoded=len(missing),
+            cached=len(texts) - len(missing),
+        )
+
+    def search(self, query: str, *, top_k: int) -> list[SearchResult]:
+        vector = self._model.encode(query, normalize_embeddings=True, show_progress_bar=False)
+        distance = _embeddings.c.embedding.cosine_distance(vector)
+        # Select each document's best chunk before imposing the document cutoff.
+        ranked = (
+            select(
+                _chunks.c.document_id,
+                _chunks.c.chunk_index,
+                distance.label("distance"),
+                func.row_number()
+                .over(
+                    partition_by=_chunks.c.document_id, order_by=(distance, _chunks.c.chunk_index)
+                )
+                .label("position"),
+            )
+            .join(_embeddings, _chunks.c.key == _embeddings.c.key)
+            .subquery()
+        )
+        statement = (
+            select(ranked)
+            .where(ranked.c.position == 1)
+            .order_by(ranked.c.distance, ranked.c.document_id.collate("C"))
+            .limit(top_k)
+        )
+        return [
+            SearchResult(
+                document_id=row.document_id, chunk_index=row.chunk_index, score=1 - row.distance
+            )
+            for row in self._connection.execute(statement)
+        ]

@@ -26,7 +26,7 @@ class Document(BaseModel):
 class Chunk:
     document_id: str
     index: int
-    tokens: list[str]
+    text: str
 
 
 class Question(BaseModel):
@@ -71,16 +71,36 @@ class Metrics(BaseModel):
     ndcg: float
 
 
+Strategy = Literal["bm25", "vector"]
+
+
+class EmbeddingStats(BaseModel):
+    model: str
+    revision: str
+    device: str
+    load_ms: float
+    encoded: int
+    cached: int
+
+
+class Performance(BaseModel):
+    index_ms: float
+    p50_ms: float
+    p95_ms: float
+    embeddings: EmbeddingStats | None = None
+
+
 class QueryResult(BaseModel):
     question: Question
     hits: list[SearchResult]
     metrics: Metrics
+    latency_ms: float | None = None
 
 
 class Report(BaseModel):
     schema_version: Literal[1] = 1
     created_at: datetime
-    strategy: Literal["bm25"] = "bm25"
+    strategy: Strategy
     config: BenchmarkConfig
     corpus_sha256: str
     dataset_sha256: str
@@ -88,3 +108,9 @@ class Report(BaseModel):
     chunk_count: int
     metrics: Metrics
     queries: list[QueryResult]
+    performance: Performance | None = None
+
+
+class Comparison(BaseModel):
+    schema_version: Literal[2] = 2
+    reports: list[Report]

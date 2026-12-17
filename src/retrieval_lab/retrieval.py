@@ -20,7 +20,7 @@ class BM25Retriever:
             raise ValueError("Cannot index an empty collection")
         self._chunks = chunks
         self._index = bm25s.BM25(method="lucene", k1=1.5, b=0.75)
-        self._index.index([chunk.tokens for chunk in chunks], show_progress=False)
+        self._index.index([tokenize(chunk.text) for chunk in chunks], show_progress=False)
 
     def search(self, query: str, *, top_k: int) -> list[SearchResult]:
         if top_k < 1:
