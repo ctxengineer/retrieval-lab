@@ -1,0 +1,5 @@
+{"id":"q1","query":"E104","relevance":{"controllers/faults":2},"tags":["identifier"]}
+{"id":"q2","query":"firmware version","relevance":{"controllers/display":2,"compatibility":1},"tags":["graded"]}
+{"id":"q3","query":"S-30 minimum firmware","relevance":{"compatibility":2},"tags":["identifier"]}
+{"id":"q4","query":"duplicate address E207","relevance":{"controllers/faults":2,"gateway":2},"tags":["multiple-documents"]}
+{"id":"q5","query":"probe disconnected","relevance":{"controllers/faults":2},"tags":["paraphrase"]}

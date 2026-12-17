@@ -1,0 +1,116 @@
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.schema import CreateSchema, DropSchema
+from typer.testing import CliRunner, Result
+
+from retrieval_lab.cli import app
+from retrieval_lab.storage import database_url
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "experiments" / "technical-support"
+INGEST = ["ingest", str(EXAMPLES / "documents")]
+BENCHMARK = ["benchmark", "--dataset", str(EXAMPLES / "questions.jsonl")]
+runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def postgres_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.chdir(tmp_path)
+    url = database_url("RETRIEVAL_LAB_TEST_POSTGRES_URL")
+    # A separate schema lets CLI invocations use independent connections without touching user data.
+    schema = f"lab_test_{uuid4().hex}"
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        connection.execute(CreateSchema(schema))
+    try:
+        test_url = url.update_query_dict({"options": f"-csearch_path={schema}"})
+        monkeypatch.setenv(
+            "RETRIEVAL_LAB_DATABASE_URL", test_url.render_as_string(hide_password=False)
+        )
+        yield
+    finally:
+        with engine.begin() as connection:
+            connection.execute(DropSchema(schema, cascade=True))
+        engine.dispose()
+
+
+def cli(*args: str, exit_code: int = 0) -> Result:
+    result = runner.invoke(app, list(args), catch_exceptions=False)
+    assert result.exit_code == exit_code, result.output
+    return result
+
+
+def test_benchmark_workflow() -> None:
+    cli(*INGEST)
+    report = json.loads(cli(*BENCHMARK, "--strategies", "bm25", "--format", "json").stdout)
+    assert report["metrics"] == pytest.approx({"recall": 0.8, "mrr": 0.8, "ndcg": 0.77194374})
+    assert report["queries"][0]["hits"][0]["document_id"] == "controllers/faults"
+    assert report["queries"][-1]["hits"] == []
+    assert json.loads(cli("report", "--format", "json").stdout) == report
+    assert "Recall@5" in cli("report").stdout
+
+
+def test_chunked_retrieval(tmp_path: Path) -> None:
+    # Both overlapping archive chunks outrank the two relevant documents.
+    (tmp_path / "archive.md").write_text("alarm alarm alarm alarm alarm")
+    (tmp_path / "display.md").write_text("alarm display alarm")
+    (tmp_path / "manual.md").write_text("alarm troubleshooting guide")
+    (tmp_path / "questions.jsonl").write_text(
+        '{"id":"q","query":"alarm","relevance":{"display":1,"manual":2}}'
+    )
+    cli("ingest", ".")
+    result = cli(
+        "benchmark",
+        "--dataset",
+        "questions.jsonl",
+        "--chunk-size",
+        "3",
+        "--overlap",
+        "1",
+        "--top-k",
+        "2",
+        "--format",
+        "json",
+    )
+    report = json.loads(result.stdout)
+    assert report["chunk_count"] == 4
+    hits = report["queries"][0]["hits"]
+    assert [hit["document_id"] for hit in hits] == ["archive", "display"]
+    # Retrieved grades [0, 1] versus ideal [2, 1] at K=2.
+    assert report["metrics"] == pytest.approx({"recall": 0.5, "mrr": 0.5, "ndcg": 0.23981247})
+
+
+def test_invalid_dataset(tmp_path: Path) -> None:
+    cli(*INGEST)
+    saved = json.loads(cli(*BENCHMARK, "--format", "json").stdout)
+    (tmp_path / "bad.jsonl").write_text('{"id":"q","query":"x","relevance":{"missing":1}}')
+    result = cli("benchmark", "--dataset", "bad.jsonl", "--format", "json", exit_code=1)
+    assert result.stdout == ""
+    assert "bad.jsonl:1: unknown document IDs: missing" in result.stderr
+    assert json.loads(cli("report", "--format", "json").stdout) == saved
+
+
+def test_collection_replacement(tmp_path: Path) -> None:
+    cli(*INGEST)
+    saved = json.loads(cli(*BENCHMARK, "--format", "json").stdout)
+    manual = tmp_path / "manual.md"
+    manual.write_text("<!-- empty -->")
+    assert "no searchable text" in cli("ingest", ".", exit_code=1).stderr
+    assert json.loads(cli("report", "--format", "json").stdout) == saved
+
+    manual.write_text("# Gateway diagnostics")
+    cli("ingest", ".")
+    assert "No report" in cli("report", exit_code=1).stderr
+    (tmp_path / "new.jsonl").write_text('{"id":"q","query":"gateway","relevance":{"manual":1}}')
+    report = json.loads(cli("benchmark", "--dataset", "new.jsonl", "--format", "json").stdout)
+    assert report["document_count"] == 1
+    assert report["queries"][0]["hits"][0]["document_id"] == "manual"
+
+
+def test_empty_workspace() -> None:
+    assert "retrieval-lab ingest" in cli(*BENCHMARK, exit_code=1).stderr
+    assert "retrieval-lab benchmark" in cli("report", exit_code=1).stderr
