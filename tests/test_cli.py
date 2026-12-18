@@ -47,10 +47,24 @@ def cli(*args: str, exit_code: int = 0) -> Result:
 def test_benchmark_workflow() -> None:
     cli(*INGEST)
     comparison = json.loads(
-        cli(*BENCHMARK, "--strategies", "bm25,vector", "--format", "json").stdout
+        cli(
+            *BENCHMARK,
+            "--strategies",
+            "bm25,vector,hybrid,rerank",
+            "--top-k",
+            "2",
+            "--candidate-count",
+            "4",
+            "--rerank-count",
+            "3",
+            "--rrf-k",
+            "10",
+            "--format",
+            "json",
+        ).stdout
     )
-    bm25, vector = comparison["reports"]
-    assert [bm25["strategy"], vector["strategy"]] == ["bm25", "vector"]
+    bm25, vector, hybrid, rerank = comparison["reports"]
+    assert [r["strategy"] for r in comparison["reports"]] == ["bm25", "vector", "hybrid", "rerank"]
     assert bm25["metrics"] == pytest.approx({"recall": 0.8, "mrr": 0.8, "ndcg": 0.77194374})
     assert bm25["queries"][0]["hits"][0]["document_id"] == "controllers/faults"
     # The paraphrase has no shared words with the relevant document.
@@ -58,9 +72,19 @@ def test_benchmark_workflow() -> None:
     assert vector["queries"][-1]["hits"][0]["document_id"] == "controllers/faults"
     assert vector["performance"]["embeddings"]["encoded"] == 4
     assert json.loads(cli("report", "--format", "json").stdout) == comparison
-    assert "Recall@5" in cli("report").stdout
+    assert "Recall@2" in cli("report").stdout
 
-    rerun = json.loads(cli(*BENCHMARK, "--strategies", "vector", "--format", "json").stdout)
+    # Both sources agree on q1. Only vector search contributes to the fused score for q5.
+    assert hybrid["queries"][0]["hits"][0]["score"] == pytest.approx(2 / 11)
+    inspected = json.loads(cli("inspect", "--query", "q5", "--format", "json").stdout)
+    assert inspected["hybrid"]["hits"][0]["score"] == pytest.approx(1 / 11)
+    assert inspected["rerank"] == rerank["queries"][-1]
+    assert set(inspected["rerank"]["stage_ms"]) == {"bm25", "vector", "fusion", "rerank"}
+    assert [hit["hybrid_rank"] for hit in inspected["rerank"]["hits"]] == [1, 3]
+
+    rerun = json.loads(
+        cli(*BENCHMARK, "--strategies", "vector", "--top-k", "2", "--format", "json").stdout
+    )
     assert rerun["performance"]["embeddings"]["cached"] == 4
     assert rerun["metrics"] == vector["metrics"]
 

@@ -16,6 +16,8 @@ from retrieval_lab.models import (
     BenchmarkConfig,
     Comparison,
     Document,
+    EmbeddingStats,
+    Latency,
     Metrics,
     Performance,
     QueryResult,
@@ -23,6 +25,8 @@ from retrieval_lab.models import (
     Report,
     Strategy,
 )
+from retrieval_lab.pipeline import Pipeline
+from retrieval_lab.rerank import CrossEncoderReranker
 from retrieval_lab.retrieval import BM25Retriever, Retriever
 
 
@@ -46,16 +50,22 @@ def score(question: Question, ranking: list[str], *, top_k: int) -> Metrics:
     )
 
 
-def evaluate(retriever: Retriever, questions: list[Question], *, top_k: int) -> list[QueryResult]:
-    retriever.search(questions[0].query, top_k=top_k)  # Untimed warm-up for each strategy.
+def evaluate(pipeline: Pipeline, questions: list[Question]) -> list[QueryResult]:
+    pipeline.search(questions[0].query)  # Untimed warm-up for each strategy.
     results: list[QueryResult] = []
     for question in questions:
         start = perf_counter()
-        hits = retriever.search(question.query, top_k=top_k)
+        hits, stage_ms = pipeline.search(question.query)
         latency_ms = (perf_counter() - start) * 1000
-        metrics = score(question, [hit.document_id for hit in hits], top_k=top_k)
+        metrics = score(question, [hit.document_id for hit in hits], top_k=pipeline.config.top_k)
         results.append(
-            QueryResult(question=question, hits=hits, metrics=metrics, latency_ms=latency_ms)
+            QueryResult(
+                question=question,
+                hits=hits,
+                metrics=metrics,
+                latency_ms=latency_ms,
+                stage_ms=stage_ms,
+            )
         )
     return results
 
@@ -66,6 +76,11 @@ def _fingerprint(records: Sequence[BaseModel]) -> str:
         line = json.dumps(record.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
         digest.update((line + "\n").encode())
     return digest.hexdigest()
+
+
+def _latency(samples: list[float]) -> Latency:
+    samples.sort()
+    return Latency(p50_ms=median(samples), p95_ms=samples[ceil(len(samples) * 0.95) - 1])
 
 
 def benchmark(
@@ -81,21 +96,34 @@ def benchmark(
     chunks = [chunk for doc in documents for chunk in chunk_document(doc, config)]
     corpus_sha256 = _fingerprint(documents)
     dataset_sha256 = _fingerprint(questions)
+    # Build each index once. Each measured pipeline still runs its own queries.
+    sources: dict[str, Retriever] = {}
+    build_times: dict[str, float] = {}
+    embeddings: EmbeddingStats | None = None
+    combined = "hybrid" in strategies or "rerank" in strategies
+    if combined or "bm25" in strategies:
+        start = perf_counter()
+        sources["bm25"] = BM25Retriever(chunks)
+        build_times["bm25"] = (perf_counter() - start) * 1000
+    if combined or "vector" in strategies:
+        from retrieval_lab.vector import VectorRetriever
+
+        vector = VectorRetriever(connection)
+        start = perf_counter()
+        embeddings = vector.index(chunks)
+        build_times["vector"] = (perf_counter() - start) * 1000
+        sources["vector"] = vector
+
     reports: list[Report] = []
     for strategy in strategies:
-        embeddings = None
-        if strategy == "vector":
-            from retrieval_lab.vector import VectorRetriever
-
-            retriever = VectorRetriever(connection)
-            start = perf_counter()
-            embeddings = retriever.index(chunks)
-        else:
-            start = perf_counter()
-            retriever = BM25Retriever(chunks)
-        index_ms = (perf_counter() - start) * 1000
-        results = evaluate(retriever, questions, top_k=config.top_k)
-        times = sorted(r.latency_ms for r in results if r.latency_ms is not None)
+        selected = {strategy: sources[strategy]} if strategy in sources else sources
+        reranker = CrossEncoderReranker(chunks) if strategy == "rerank" else None
+        results = evaluate(Pipeline(selected, config, reranker), questions)
+        latency = _latency([r.latency_ms for r in results if r.latency_ms is not None])
+        stages = {
+            stage: _latency([result.stage_ms[stage] for result in results])
+            for stage in results[0].stage_ms
+        }
         reports.append(
             Report(
                 created_at=datetime.now(UTC),
@@ -111,10 +139,12 @@ def benchmark(
                     ndcg=fmean(result.metrics.ndcg for result in results),
                 ),
                 performance=Performance(
-                    index_ms=index_ms,
-                    p50_ms=median(times),
-                    p95_ms=times[ceil(len(times) * 0.95) - 1],
-                    embeddings=embeddings,
+                    index_ms=sum(build_times[name] for name in selected),
+                    p50_ms=latency.p50_ms,
+                    p95_ms=latency.p95_ms,
+                    stages=stages,
+                    embeddings=embeddings if "vector" in selected else None,
+                    reranker=reranker.stats if reranker else None,
                 ),
                 queries=results,
             )

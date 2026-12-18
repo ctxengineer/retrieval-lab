@@ -51,6 +51,9 @@ class BenchmarkConfig(BaseModel):
     top_k: int = Field(default=5, gt=0)
     chunk_size: int = Field(default=256, gt=0)
     overlap: int = Field(default=0, ge=0)
+    candidate_count: int = Field(default=50, gt=0)
+    rerank_count: int = Field(default=30, gt=0)
+    rrf_k: int = Field(default=60, ge=0)
 
     @model_validator(mode="after")
     def check_overlap(self) -> Self:
@@ -63,6 +66,9 @@ class SearchResult(BaseModel):
     document_id: str
     chunk_index: int
     score: float
+    bm25_rank: int | None = None
+    vector_rank: int | None = None
+    hybrid_rank: int | None = None
 
 
 class Metrics(BaseModel):
@@ -71,23 +77,31 @@ class Metrics(BaseModel):
     ndcg: float
 
 
-Strategy = Literal["bm25", "vector"]
+Strategy = Literal["bm25", "vector", "hybrid", "rerank"]
 
 
-class EmbeddingStats(BaseModel):
+class ModelStats(BaseModel):
     model: str
     revision: str
     device: str
     load_ms: float
+
+
+class EmbeddingStats(ModelStats):
     encoded: int
     cached: int
 
 
-class Performance(BaseModel):
-    index_ms: float
+class Latency(BaseModel):
     p50_ms: float
     p95_ms: float
+
+
+class Performance(Latency):
+    index_ms: float
     embeddings: EmbeddingStats | None = None
+    reranker: ModelStats | None = None
+    stages: dict[str, Latency] = Field(default_factory=dict)
 
 
 class QueryResult(BaseModel):
@@ -95,6 +109,7 @@ class QueryResult(BaseModel):
     hits: list[SearchResult]
     metrics: Metrics
     latency_ms: float | None = None
+    stage_ms: dict[str, float] = Field(default_factory=dict)
 
 
 class Report(BaseModel):
@@ -113,4 +128,4 @@ class Report(BaseModel):
 
 class Comparison(BaseModel):
     schema_version: Literal[2] = 2
-    reports: list[Report]
+    reports: list[Report] = Field(min_length=1)

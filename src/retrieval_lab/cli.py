@@ -7,14 +7,13 @@ from pathlib import Path
 from typing import Annotated, Literal, cast, get_args
 
 import typer
-from rich.console import Console
-from rich.table import Table
+from pydantic import TypeAdapter
 from sqlalchemy.exc import SQLAlchemyError
 
-from retrieval_lab import scifact, storage
+from retrieval_lab import reporting, scifact, storage
 from retrieval_lab.evaluation import benchmark
 from retrieval_lab.ingestion import read_documents, read_questions
-from retrieval_lab.models import BenchmarkConfig, Comparison, Report, Strategy
+from retrieval_lab.models import BenchmarkConfig, Comparison, QueryResult, Report, Strategy
 
 app = typer.Typer(
     help="Benchmark document retrieval against labeled questions.", no_args_is_help=True
@@ -61,41 +60,7 @@ def _display(result: Report | Comparison, output_format: OutputFormat) -> None:
         typer.echo(result.model_dump_json(indent=2, exclude_none=True))
         return
     reports = result.reports if isinstance(result, Comparison) else [result]
-    first = reports[0]
-    k = first.config.top_k
-    table = Table(
-        "Strategy",
-        f"Recall@{k}",
-        f"MRR@{k}",
-        f"NDCG@{k}",
-        "Index ms",
-        "P50 ms",
-        "P95 ms",
-        title=(
-            f"{first.document_count} documents · {first.chunk_count} chunks · "
-            f"{len(first.queries)} queries"
-        ),
-    )
-    console = Console()
-    for report in reports:
-        metrics = report.metrics
-        timing = report.performance
-        table.add_row(
-            report.strategy.upper(),
-            f"{metrics.recall:.4f}",
-            f"{metrics.mrr:.4f}",
-            f"{metrics.ndcg:.4f}",
-            f"{timing.index_ms:.2f}" if timing else "—",
-            f"{timing.p50_ms:.2f}" if timing else "—",
-            f"{timing.p95_ms:.2f}" if timing else "—",
-        )
-    console.print(table)
-    for report in reports:
-        if report.performance and (stats := report.performance.embeddings):
-            console.print(
-                f"{stats.model} ({stats.device}) loaded in {stats.load_ms:.0f} ms\n"
-                f"Unique chunk embeddings: {stats.encoded} new, {stats.cached} cached"
-            )
+    reporting.show_reports(reports)
 
 
 @app.command()
@@ -116,9 +81,14 @@ def run_benchmark(
         str, typer.Option(help="Path to labeled JSONL or scifact for the BEIR test set.")
     ],
     strategies: Annotated[
-        str, typer.Option(help="Comma-separated strategies: bm25,vector.")
+        str, typer.Option(help="Comma-separated strategies: bm25,vector,hybrid,rerank.")
     ] = "bm25",
     top_k: Annotated[int, typer.Option(min=1, help="Document cutoff for all metrics.")] = 5,
+    candidate_count: Annotated[
+        int, typer.Option(min=1, help="Hits per source for hybrid fusion.")
+    ] = 50,
+    rerank_count: Annotated[int, typer.Option(min=1, help="Fused documents to rescore.")] = 30,
+    rrf_k: Annotated[int, typer.Option(min=0, help="Reciprocal rank fusion constant.")] = 60,
     chunk_size: Annotated[int, typer.Option(min=1, help="Maximum words per chunk.")] = 256,
     overlap: Annotated[int, typer.Option(min=0, help="Words shared by adjacent chunks.")] = 0,
     output_format: FormatOption = OutputFormat.terminal,
@@ -126,10 +96,26 @@ def run_benchmark(
     """Compare retrieval strategies on the same documents and labeled questions."""
     names = [name.strip() for name in strategies.split(",")]
     if len(set(names)) != len(names) or not set(names).issubset(get_args(Strategy)):
-        raise typer.BadParameter("Use bm25, vector or bm25,vector.", param_hint="--strategies")
+        raise typer.BadParameter(
+            "Choose distinct strategies from bm25, vector, hybrid, rerank.",
+            param_hint="--strategies",
+        )
     if overlap >= chunk_size:
         raise typer.BadParameter("Must be smaller than --chunk-size.", param_hint="--overlap")
-    config = BenchmarkConfig(top_k=top_k, chunk_size=chunk_size, overlap=overlap)
+    if {"hybrid", "rerank"}.intersection(names) and candidate_count < top_k:
+        raise typer.BadParameter("Must be at least --top-k.", param_hint="--candidate-count")
+    if "rerank" in names and not top_k <= rerank_count <= candidate_count:
+        raise typer.BadParameter(
+            "Must be between --top-k and --candidate-count.", param_hint="--rerank-count"
+        )
+    config = BenchmarkConfig(
+        top_k=top_k,
+        chunk_size=chunk_size,
+        overlap=overlap,
+        candidate_count=candidate_count,
+        rerank_count=rerank_count,
+        rrf_k=rrf_k,
+    )
     with _handle_errors(), storage.workspace() as connection:
         if dataset == "scifact":
             documents, questions = scifact.load()
@@ -143,11 +129,57 @@ def run_benchmark(
     _display(result, output_format)
 
 
-@app.command()
-def report(output_format: FormatOption = OutputFormat.terminal) -> None:
-    """Display the most recent successful benchmark without rerunning it."""
-    with _handle_errors(), storage.workspace() as connection:
+RunOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--run",
+        exists=True,
+        dir_okay=False,
+        readable=True,
+        help="Saved JSON report. Defaults to the latest benchmark.",
+    ),
+]
+
+
+def _read_report(run: Path | None) -> Report | Comparison:
+    if run:
+        return TypeAdapter(Report | Comparison).validate_json(run.read_bytes())
+    with storage.workspace() as connection:
         result = storage.load_report(connection)
-        if result is None:
-            raise ValueError("No report. Run 'retrieval-lab benchmark --dataset FILE' first.")
-    _display(result, output_format)
+    if result is None:
+        raise ValueError("No report. Run 'retrieval-lab benchmark --dataset FILE' first.")
+    return result
+
+
+@app.command()
+def report(output_format: FormatOption = OutputFormat.terminal, run: RunOption = None) -> None:
+    """Display a benchmark without rerunning it."""
+    with _handle_errors():
+        _display(_read_report(run), output_format)
+
+
+@app.command("inspect")
+def inspect_query(
+    query: Annotated[str, typer.Option(help="Question ID in the dataset.")],
+    run: RunOption = None,
+    output_format: FormatOption = OutputFormat.terminal,
+) -> None:
+    """Compare retrieved documents and stage timings for one question."""
+    with _handle_errors():
+        saved = _read_report(run)
+        reports = saved.reports if isinstance(saved, Comparison) else [saved]
+        matches: dict[Strategy, QueryResult] = {
+            report.strategy: item
+            for report in reports
+            for item in report.queries
+            if item.question.id == query
+        }
+        if not matches:
+            raise ValueError(f"Unknown query ID: {query}")
+    if output_format == OutputFormat.json:
+        typer.echo(
+            TypeAdapter(dict[Strategy, QueryResult]).dump_json(matches, indent=2, exclude_none=True)
+        )
+        return
+
+    reporting.show_query(matches)
