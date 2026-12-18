@@ -39,6 +39,12 @@ def _key(content: str) -> str:
     return hashlib.sha256(f"{_MODEL}@{_REVISION}\0{content}".encode()).hexdigest()
 
 
+class _Tokenizer(Protocol):
+    def __call__(
+        self, texts: list[str], /, *, truncation: bool, max_length: int, return_length: bool
+    ) -> dict[str, list[int]]: ...
+
+
 class _TextEncoder(Protocol):
     def encode(
         self,
@@ -53,6 +59,7 @@ class _TextEncoder(Protocol):
 
 class VectorRetriever:
     _model: _TextEncoder
+    _tokenizer: _Tokenizer
 
     def __init__(self, connection: Connection) -> None:
         try:
@@ -68,10 +75,22 @@ class VectorRetriever:
 
         self._connection = connection
         try:
-            self._model = SentenceTransformer(_MODEL, revision=_REVISION, device="cpu")
+            model = SentenceTransformer(_MODEL, revision=_REVISION, device="cpu")
+            self._model = model
+            self._tokenizer = model.tokenizer
+            self._max_length = model.max_seq_length or 512
         except (OSError, RuntimeError) as exc:
             raise ValueError(f"Cannot load {_MODEL} at {_REVISION}: {exc}") from exc
         self._load_ms = (perf_counter() - start) * 1000
+
+    def count_tokens(self, inputs: list[str]) -> int:
+        total = 0
+        for batch in batched(inputs, 256, strict=False):
+            encoding = self._tokenizer(
+                list(batch), truncation=True, max_length=self._max_length, return_length=True
+            )
+            total += sum(encoding["length"])
+        return total
 
     def index(self, chunks: list[Chunk]) -> EmbeddingStats:
         conn = self._connection
@@ -91,7 +110,9 @@ class VectorRetriever:
             .distinct()
             .order_by(_chunks.c.key)
         ).all()
+        index_tokens = 0
         for keys in batched(missing, 256, strict=False):
+            index_tokens += self.count_tokens([texts[key] for key in keys])
             vectors = self._model.encode(
                 [texts[key] for key in keys],
                 batch_size=32,
@@ -111,6 +132,7 @@ class VectorRetriever:
             load_ms=self._load_ms,
             encoded=len(missing),
             cached=len(texts) - len(missing),
+            index_tokens=index_tokens,
         )
 
     def search(self, query: str, *, top_k: int) -> list[SearchResult]:

@@ -15,11 +15,11 @@ class Retriever(Protocol):
 
 
 class BM25Retriever:
-    def __init__(self, chunks: list[Chunk]) -> None:
+    def __init__(self, chunks: list[Chunk], *, k1: float, b: float) -> None:
         if not chunks:
             raise ValueError("Cannot index an empty collection")
         self._chunks = chunks
-        self._index = bm25s.BM25(method="lucene", k1=1.5, b=0.75)
+        self._index = bm25s.BM25(method="lucene", k1=k1, b=b)
         self._index.index([tokenize(chunk.text) for chunk in chunks], show_progress=False)
 
     def search(self, query: str, *, top_k: int) -> list[SearchResult]:

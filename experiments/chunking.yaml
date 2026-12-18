@@ -1,0 +1,11 @@
+name: chunking
+documents: technical-support/documents
+dataset: technical-support/questions.jsonl
+strategies: [bm25, vector]
+top_k: 2
+overlap: 4
+seed: 42
+bootstrap_samples: 2000
+sweep:
+  chunking: [fixed, recursive, section]
+  chunk_size: [24, 48]

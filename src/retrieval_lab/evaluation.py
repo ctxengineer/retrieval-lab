@@ -11,7 +11,7 @@ from time import perf_counter
 from pydantic import BaseModel
 from sqlalchemy import Connection
 
-from retrieval_lab.ingestion import chunk_document
+from retrieval_lab.chunking import chunk_document
 from retrieval_lab.models import (
     BenchmarkConfig,
     Comparison,
@@ -28,6 +28,7 @@ from retrieval_lab.models import (
 from retrieval_lab.pipeline import Pipeline
 from retrieval_lab.rerank import CrossEncoderReranker
 from retrieval_lab.retrieval import BM25Retriever, Retriever
+from retrieval_lab.statistics import confidence_intervals
 
 
 def _dcg(grades: list[int]) -> float:
@@ -73,7 +74,13 @@ def evaluate(pipeline: Pipeline, questions: list[Question]) -> list[QueryResult]
 def _fingerprint(records: Sequence[BaseModel]) -> str:
     digest = hashlib.sha256()
     for record in records:
-        line = json.dumps(record.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        line = json.dumps(
+            record.model_dump(
+                mode="json", exclude={"section_starts"} if isinstance(record, Document) else set()
+            ),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
         digest.update((line + "\n").encode())
     return digest.hexdigest()
 
@@ -90,6 +97,7 @@ def benchmark(
     config: BenchmarkConfig,
     strategies: list[Strategy],
 ) -> Report | Comparison:
+    config.validate_for(strategies)
     if not questions:
         raise ValueError("At least one question is required")
     documents = sorted(documents, key=lambda doc: doc.id)
@@ -103,7 +111,7 @@ def benchmark(
     combined = "hybrid" in strategies or "rerank" in strategies
     if combined or "bm25" in strategies:
         start = perf_counter()
-        sources["bm25"] = BM25Retriever(chunks)
+        sources["bm25"] = BM25Retriever(chunks, k1=config.bm25_k1, b=config.bm25_b)
         build_times["bm25"] = (perf_counter() - start) * 1000
     if combined or "vector" in strategies:
         from retrieval_lab.vector import VectorRetriever
@@ -112,6 +120,10 @@ def benchmark(
         start = perf_counter()
         embeddings = vector.index(chunks)
         build_times["vector"] = (perf_counter() - start) * 1000
+        # Count the same tokenized, truncated inputs as inference, outside timed searches.
+        embeddings.query_tokens = vector.count_tokens(
+            [questions[0].query, *(q.query for q in questions)]
+        )
         sources["vector"] = vector
 
     reports: list[Report] = []
@@ -147,6 +159,7 @@ def benchmark(
                     reranker=reranker.stats if reranker else None,
                 ),
                 queries=results,
+                confidence_95=confidence_intervals(results, config.bootstrap_samples, config.seed),
             )
         )
     return reports[0] if len(reports) == 1 else Comparison(reports=reports)

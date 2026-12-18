@@ -1,6 +1,5 @@
 """Read Markdown and labeled JSONL, with deterministic IDs and token boundaries."""
 
-import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -8,15 +7,15 @@ from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from pydantic import ValidationError
 
-from retrieval_lab.models import BenchmarkConfig, Chunk, Document, Question
+from retrieval_lab.chunking import WORD
+from retrieval_lab.models import Document, Question
 
 _MARKDOWN = MarkdownIt("commonmark").enable("table")
-_WORD = re.compile(r"\w+(?:[.-]\w+)*")
 
 
 def tokenize(text: str) -> list[str]:
     """Keep identifiers like E-104 and v2.1 intact in both documents and queries."""
-    return _WORD.findall(text.casefold())
+    return WORD.findall(text.casefold())
 
 
 def _inline_text(tokens: list[Token]) -> str:
@@ -31,24 +30,29 @@ def _inline_text(tokens: list[Token]) -> str:
     return "".join(parts)
 
 
-def markdown_text(source: str) -> str:
+def _markdown_sections(source: str) -> Iterator[str]:
     blocks: list[str] = []
     for token in _MARKDOWN.parse(source):
-        if token.type == "inline":
+        if token.type == "heading_open" and blocks:
+            yield "\n".join(blocks)
+            blocks.clear()
+        elif token.type == "inline":
             blocks.append(_inline_text(token.children or []))
         elif token.type in {"fence", "code_block"}:
             blocks.append(token.content)
-    return "\n".join(blocks).strip()
+    yield "\n".join(blocks)
 
 
-def _read_text(path: Path) -> str:
+def _read_sections(path: Path) -> Iterator[str]:
     if path.suffix.lower() == ".pdf":
         from pypdf import PdfReader
         from pypdf.errors import PyPdfError
 
         try:
             reader = PdfReader(path)
-            return "\n".join(page.extract_text() for page in reader.pages)
+            for page in reader.pages:
+                yield page.extract_text()
+            return
         except (PyPdfError, ValueError) as exc:
             raise ValueError(f"{path}: could not read PDF: {exc}") from exc
 
@@ -58,10 +62,16 @@ def _read_text(path: Path) -> str:
         page = BeautifulSoup(path.read_bytes(), "html.parser")
         for element in page(["script", "style", "noscript", "template"]):
             element.decompose()
-        return page.get_text(" ", strip=True)
+        for heading in page.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
+            heading.insert_before("\f")
+        for block in page.find_all(["p", "li", "br", "div"]):
+            block.insert_after("\n")
+        for section in page.get_text(" ").split("\f"):
+            yield "\n".join(line.strip() for line in section.splitlines() if line.strip())
+        return
 
     try:
-        return markdown_text(path.read_text(encoding="utf-8"))
+        yield from _markdown_sections(path.read_text(encoding="utf-8"))
     except UnicodeDecodeError as exc:
         raise ValueError(f"{path}: expected UTF-8 Markdown") from exc
 
@@ -88,26 +98,19 @@ def read_documents(directory: Path) -> list[Document]:
         doc_id = path.relative_to(directory).with_suffix("").as_posix()
         if doc_id in documents:
             raise ValueError(f"Duplicate document ID: {doc_id}")
-        text = _read_text(path)
+        sections = [section.strip() for section in _read_sections(path) if section.strip()]
+        starts: list[int] = []
+        offset = 0
+        for section in sections[:-1]:
+            offset += len(section) + 1
+            starts.append(offset)
+        text = "\n".join(sections)
         if not tokenize(text):
             raise ValueError(f"{path}: no searchable text")
-        documents[doc_id] = Document(id=doc_id, text=text)
+        documents[doc_id] = Document(id=doc_id, text=text, section_starts=starts)
     if not documents:
         raise ValueError(f"No Markdown, HTML or PDF documents found in {directory}")
     return list(documents.values())
-
-
-def chunk_document(document: Document, config: BenchmarkConfig) -> Iterator[Chunk]:
-    # Use the same word windows for both strategies but retain punctuation for the encoder.
-    starts = [match.start() for match in _WORD.finditer(document.text)]
-    stride = config.chunk_size - config.overlap
-    for index, start in enumerate(range(0, len(starts), stride)):
-        end = start + config.chunk_size
-        left = starts[start] if start else 0
-        right = starts[end] if end < len(starts) else len(document.text)
-        yield Chunk(document.id, index, document.text[left:right].strip())
-        if end >= len(starts):
-            break
 
 
 def read_questions(path: Path, document_ids: set[str]) -> list[Question]:

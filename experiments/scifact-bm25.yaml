@@ -1,0 +1,8 @@
+name: scifact-bm25
+dataset: scifact
+strategies: [bm25]
+top_k: 5
+sweep:
+  chunking: [fixed, recursive]
+  chunk_size: [256, 128]
+  bm25_b: [0.75, 0.4]

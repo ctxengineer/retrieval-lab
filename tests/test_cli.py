@@ -140,12 +140,39 @@ def test_collection_replacement(tmp_path: Path) -> None:
     manual.write_text("<h1>Gateway diagnostics</h1>")
     cli("ingest", ".")
     assert "No report" in cli("report", exit_code=1).stderr
+    archived = cli("report", "--run", saved["run"]["id"], "--format", "json")
+    assert json.loads(archived.stdout) == saved
     (tmp_path / "new.jsonl").write_text('{"id":"q","query":"gateway","relevance":{"manual":1}}')
     report = json.loads(cli("benchmark", "--dataset", "new.jsonl", "--format", "json").stdout)
     assert report["document_count"] == 1
     assert report["queries"][0]["hits"][0]["document_id"] == "manual"
+    mismatch = cli("compare", saved["run"]["id"], report["run"]["id"], exit_code=1)
+    assert "same corpus" in mismatch.stderr
 
 
 def test_empty_workspace() -> None:
     assert "retrieval-lab ingest" in cli(*BENCHMARK, exit_code=1).stderr
     assert "retrieval-lab benchmark" in cli("report", exit_code=1).stderr
+
+
+def test_yaml_sweep_and_paired_comparison(tmp_path: Path) -> None:
+    (tmp_path / "manual.md").write_text("# Alpha\n\nOne two. Three four.\n\n# Beta\n\nAlarm.")
+    (tmp_path / "queries.jsonl").write_text('{"id":"q","query":"alarm","relevance":{"manual":1}}')
+    cli("ingest", ".")
+    config = tmp_path / "experiments" / "sweep.yaml"
+    config.parent.mkdir()
+    config.write_text(
+        "name: split\ndataset: ../queries.jsonl\nhourly_usd: 3.60\n"
+        "sweep:\n  chunking: [fixed, recursive, section]\n  chunk_size: [4, 10]\n"
+    )
+    results = json.loads(cli("benchmark", "--config", str(config), "--format", "json").stdout)
+    assert [r["chunk_count"] for r in results] == [2, 1, 3, 1, 3, 2]
+    history = json.loads(cli("history", "--format", "json").stdout)
+    assert history == [r["run"] for r in reversed(results)]
+    assert history[0]["compute_usd"] == pytest.approx(history[0]["elapsed_s"] / 1000)
+    assert history[0]["embedding_tokens"] == 0
+    delta = json.loads(cli("compare", "split-001", history[0]["id"], "--format", "json").stdout)
+    assert delta[0]["confidence_95"]["recall"] == {"low": 0, "high": 0}
+    config.write_text("dataset: ../queries.jsonl\nchunk_size: 3\nsweep:\n  overlap: [0, 3]\n")
+    assert "overlap" in cli("benchmark", "--config", str(config), exit_code=2).stderr
+    assert json.loads(cli("history", "--format", "json").stdout) == history

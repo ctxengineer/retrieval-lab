@@ -4,10 +4,11 @@ from rich.console import Console
 from rich.table import Column, Table
 from rich.text import Text
 
-from retrieval_lab.models import QueryResult, Report, Strategy
+from retrieval_lab.models import Comparison, QueryResult, Report, RunInfo, RunSummary, Strategy
+from retrieval_lab.statistics import Difference
 
 
-def show_reports(reports: list[Report]) -> None:
+def show_reports(reports: list[Report], run: RunInfo | None) -> None:
     first = reports[0]
     k = first.config.top_k
     table = Table(
@@ -24,6 +25,12 @@ def show_reports(reports: list[Report]) -> None:
         ),
     )
     console = Console(markup=False, highlight=False)
+    if run:
+        console.print(
+            f"{run.name} · {run.id} · {first.config.chunking} · "
+            f"{first.config.chunk_size} words · {first.config.overlap} overlap",
+            style="bold",
+        )
     for report in reports:
         metrics = report.metrics
         timing = report.performance
@@ -37,6 +44,26 @@ def show_reports(reports: list[Report]) -> None:
             f"{timing.p95_ms:.2f}" if timing else "—",
         )
     console.print(table)
+    for report in reports:
+        if report.confidence_95:
+            intervals = "  ".join(
+                f"{key} [{ci.low:.3f}, {ci.high:.3f}]" for key, ci in report.confidence_95.items()
+            )
+            console.print(f"{report.strategy.upper()} 95% CI · {intervals}")
+    if run:
+        memory = (
+            f"{run.process_peak_rss_mib:.1f} MiB process peak · "
+            if run.process_peak_rss_mib is not None
+            else ""
+        )
+        console.print(
+            f"{run.elapsed_s:.3f}s elapsed · {run.cpu_s:.3f}s CPU · "
+            f"{memory}{run.embedding_tokens:,} embedding tokens"
+        )
+        if run.compute_usd is not None:
+            console.print(f"Estimated compute · ${run.compute_usd:.6f}")
+        if run.embedding_usd is not None:
+            console.print(f"Estimated embeddings · ${run.embedding_usd:.6f}")
     timings = [r.performance for r in reports if r.performance]
     embeddings = next((t.embeddings for t in timings if t.embeddings), None)
     reranker = next((t.reranker for t in timings if t.reranker), None)
@@ -101,3 +128,82 @@ def show_query(matches: dict[Strategy, QueryResult]) -> None:
             stages = ", ".join(f"{key} {ms:.2f}" for key, ms in result.stage_ms.items())
             breakdown = f" ({stages})" if len(result.stage_ms) > 1 else ""
             console.print(f"{name.upper()} {result.latency_ms:.2f} ms{breakdown}")
+
+
+def show_history(runs: list[RunInfo | RunSummary]) -> None:
+    table = Table(
+        Column("Run ID", no_wrap=True),
+        Column("Name", overflow="fold"),
+        "UTC",
+        "Search",
+        "Chunking",
+        "K",
+        pad_edge=False,
+    )
+    for run in runs:
+        cfg = run.config
+        table.add_row(
+            run.id,
+            run.name,
+            run.created_at.strftime("%m-%d %H:%M"),
+            ", ".join(run.strategies),
+            f"{cfg.chunking} {cfg.chunk_size}/{cfg.overlap}",
+            str(cfg.top_k),
+        )
+    Console(markup=False, highlight=False).print(table)
+
+
+def show_differences(
+    differences: list[Difference],
+    left: RunInfo | None,
+    right: RunInfo | None,
+) -> None:
+    console = Console(markup=False, highlight=False)
+    if left and right:
+        console.print(f"{left.name} ({left.id}) → {right.name} ({right.id})")
+    table = Table("Strategy", "Metric", "Change", "Paired 95% CI")
+    for diff in differences:
+        label = (
+            diff.candidate
+            if diff.baseline == diff.candidate
+            else f"{diff.baseline} → {diff.candidate}"
+        )
+        for key, ci in diff.confidence_95.items():
+            table.add_row(
+                label,
+                f"{key}@{diff.top_k}",
+                f"{getattr(diff.delta, key):+.4f}",
+                f"[{ci.low:+.4f}, {ci.high:+.4f}]",
+            )
+        if diff.p95_delta_ms is not None:
+            table.add_row(label, "P95 latency", f"{diff.p95_delta_ms:+.2f} ms", "—")
+        if diff.index_delta_ms is not None:
+            table.add_row(label, "Index time", f"{diff.index_delta_ms:+.2f} ms", "—")
+        table.add_section()
+    console.print(table)
+    first = differences[0]
+    console.print(f"Chunk count change · {first.chunk_delta:+d}")
+    for key, change in first.run_deltas.items():
+        console.print(f"Run {key.replace('_', ' ')} · {change:+.6g}")
+
+
+def show_sweep(results: list[Report | Comparison]) -> None:
+    console = Console(markup=False, highlight=False)
+    table = Table(
+        Column("Run", overflow="fold"), "Strategy", "K", "Recall", "MRR", "NDCG", "P95 ms"
+    )
+    for result in results:
+        reports = result.reports if isinstance(result, Comparison) else [result]
+        for report in reports:
+            table.add_row(
+                result.run.name if result.run else "—",
+                report.strategy,
+                str(report.config.top_k),
+                f"{report.metrics.recall:.4f}",
+                f"{report.metrics.mrr:.4f}",
+                f"{report.metrics.ndcg:.4f}",
+                f"{report.performance.p95_ms:.2f}" if report.performance else "—",
+            )
+        table.add_section()
+    console.print(table)
+    console.print("Use report --run NAME for details or compare BASELINE CANDIDATE for changes.")

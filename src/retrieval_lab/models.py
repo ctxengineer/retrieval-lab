@@ -20,6 +20,7 @@ Grade = Annotated[int, Field(strict=True, ge=0)]
 class Document(BaseModel):
     id: NonBlank
     text: NonBlank
+    section_starts: list[int] = Field(default_factory=list[int])
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,21 +46,40 @@ class Question(BaseModel):
         return grades
 
 
+Chunking = Literal["fixed", "recursive", "section"]
+Strategy = Literal["bm25", "vector", "hybrid", "rerank"]
+
+
 class BenchmarkConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     top_k: int = Field(default=5, gt=0)
+    chunking: Chunking = "fixed"
     chunk_size: int = Field(default=256, gt=0)
     overlap: int = Field(default=0, ge=0)
     candidate_count: int = Field(default=50, gt=0)
     rerank_count: int = Field(default=30, gt=0)
     rrf_k: int = Field(default=60, ge=0)
+    bm25_k1: float = Field(default=1.5, gt=0, allow_inf_nan=False)
+    bm25_b: float = Field(default=0.75, ge=0, le=1)
+    seed: int = Field(default=42, ge=0)
+    bootstrap_samples: int = Field(default=2000, ge=100)
+    hourly_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    embedding_usd_per_million: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def check_overlap(self) -> Self:
         if self.overlap >= self.chunk_size:
             raise ValueError("overlap must be smaller than chunk size")
         return self
+
+    def validate_for(self, strategies: list[Strategy]) -> None:
+        if not strategies or len(set(strategies)) != len(strategies):
+            raise ValueError("Choose at least one strategy, with no duplicates")
+        if {"hybrid", "rerank"}.intersection(strategies) and self.candidate_count < self.top_k:
+            raise ValueError("candidate_count must be at least top_k")
+        if "rerank" in strategies and not self.top_k <= self.rerank_count <= self.candidate_count:
+            raise ValueError("rerank_count must be between top_k and candidate_count")
 
 
 class SearchResult(BaseModel):
@@ -77,7 +97,38 @@ class Metrics(BaseModel):
     ndcg: float
 
 
-Strategy = Literal["bm25", "vector", "hybrid", "rerank"]
+class Interval(BaseModel):
+    low: float
+    high: float
+
+
+class RunSummary(BaseModel):
+    id: str
+    name: str
+    created_at: datetime
+    strategies: list[Strategy]
+    config: BenchmarkConfig
+
+
+class Environment(BaseModel):
+    system: str
+    machine: str
+    logical_cpus: int | None
+    python: str
+    versions: dict[str, str]
+    git_commit: str | None = None
+    git_dirty: bool | None = None
+
+
+class RunInfo(RunSummary):
+    environment: Environment | None = None
+    dataset: str | None = None
+    elapsed_s: float
+    cpu_s: float
+    process_peak_rss_mib: float | None = None
+    embedding_tokens: int
+    compute_usd: float | None = None
+    embedding_usd: float | None = None
 
 
 class ModelStats(BaseModel):
@@ -90,6 +141,8 @@ class ModelStats(BaseModel):
 class EmbeddingStats(ModelStats):
     encoded: int
     cached: int
+    index_tokens: int = 0
+    query_tokens: int = 0
 
 
 class Latency(BaseModel):
@@ -124,8 +177,11 @@ class Report(BaseModel):
     metrics: Metrics
     queries: list[QueryResult]
     performance: Performance | None = None
+    confidence_95: dict[str, Interval] | None = None
+    run: RunInfo | None = None
 
 
 class Comparison(BaseModel):
     schema_version: Literal[2] = 2
     reports: list[Report] = Field(min_length=1)
+    run: RunInfo | None = None
