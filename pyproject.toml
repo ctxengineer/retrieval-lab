@@ -1,7 +1,15 @@
 [project]
 name = "retrieval-lab"
 version = "0.1.0"
-description = "Benchmark retrieval strategies against labeled document collections."
+description = "Benchmark BM25, vector search, hybrid fusion and reranking for RAG with a Python SDK and CLI."
+keywords = ["information retrieval", "RAG", "BM25", "pgvector", "reranking", "benchmarking"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
 readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT"
@@ -40,15 +48,23 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 source-include = [
+    ".github/workflows/ci.yml",
+    ".python-version",
+    "docs/*.md",
+    "docs/index.html",
+    "docs/preview.png",
     "experiments/technical-support/**/*.md",
     "experiments/technical-support/*.jsonl",
     "experiments/*.yaml",
     "experiments/*.py",
     "experiments/overview.html",
     "experiments/ci-baseline.json",
+    "experiments/results/*.csv",
+    "experiments/results/manifest.json",
     "tests/*.py",
     "typings/**/*.pyi",
     "compose.yaml",
+    "uv.lock",
 ]
 
 [tool.pytest.ini_options]

@@ -367,13 +367,42 @@ def analyze(directory: Path) -> None:
         "inputs": provenance,
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    payload = json.dumps(
-        {"scores": scores, "paired": differences, "examples": cases},
-        allow_nan=False,
-    ).replace("<", "\\u003c")
-    template = (ROOT / "overview.html").read_text(encoding="utf-8")
-    (directory / "index.html").write_text(template.replace("{{STUDY}}", payload), encoding="utf-8")
+    render(directory / "index.html", {"scores": scores, "paired": differences, "examples": cases})
     typer.echo(f"Saved {directory / 'index.html'} and {output}")
+
+
+def render(path: Path, data: dict[str, object]) -> None:
+    payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
+    template = (ROOT / "overview.html").read_text(encoding="utf-8")
+    path.write_text(template.replace("{{STUDY}}", payload), encoding="utf-8", newline="\n")
+
+
+@app.command()
+def demo(output: Path) -> None:
+    """Build the offline demo from aggregate measurements and the public example."""
+    files = {
+        name: (ROOT / "results" / name).read_text(encoding="utf-8")
+        for name in ("scores.csv", "paired.csv", "timings.csv", "manifest.json")
+    }
+
+    def rows(name: str) -> list[Row]:
+        labels = {"study", "setting", "baseline", "candidate"}
+        return [
+            {key: value if key in labels else float(value) for key, value in row.items()}
+            for row in csv.DictReader(files[name].splitlines())
+        ]
+
+    example = sdk.load(ROOT / "ci-baseline.json")
+    render(
+        output,
+        {
+            "scores": rows("scores.csv"),
+            "paired": rows("paired.csv"),
+            "examples": {},
+            "downloads": files,
+            "example": sdk.export(example, title="Equipment manuals · Example"),
+        },
+    )
 
 
 if __name__ == "__main__":

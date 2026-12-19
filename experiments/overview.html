@@ -29,6 +29,25 @@ p,small,footer { color:var(--muted) }
 small,footer { font-size:12px }
 .controls { margin:23px 0 16px }
 #collections { padding:4px; border:1px solid var(--line); border-radius:11px; background:white; display:flex; flex-wrap:wrap; gap:2px }
+#details { padding:10px 14px; background:var(--teal); color:white; border-radius:8px }
+.choices { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+#budget:not([hidden]) { display:grid; grid-template-columns:2fr 3fr; gap:30px; align-items:center;
+  background:#122f37; color:white; padding:22px 25px }
+#budget label,#budget small { color:#c0d7de; font-size:13px }
+#budget output { color:#9ff2dc; font-size:16px; font-weight:650 }
+#budget .bar { padding:0 }
+#budget input { display:block; margin:11px 0 14px; width:100%; accent-color:#62d7bb; cursor:pointer }
+#winner { font-size:25px; font-weight:650; letter-spacing:-.6px }
+#bars { display:grid; grid-template-columns:auto minmax(80px,1fr) auto auto; align-items:center;
+  column-gap:13px; row-gap:10px; font-size:13px; border-left:1px solid #315059; padding-left:26px }
+#bars span { text-align:right }
+#bars .limit { color:#a1b8bf }
+#bars .chosen { color:#91f1d7; font-weight:650 }
+#bars .rail { background:#27464f; border-radius:3px }
+#bars .rail div { height:8px; border-radius:3px; background:#9dbac5 }
+#bars .rail.limit div { background:#526f78 }
+#bars .rail.chosen div { background:#68dfbd }
+#bars .labels { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.65px; color:#c0d7de }
 button,select { cursor:pointer; color:var(--muted); font:inherit; font-weight:600; font-size:13px; padding:9px 14px; border:0; border-radius:7px; background:white }
 button:hover { background:var(--wash) }
 button[aria-pressed=true] { color:white; background:var(--ink) }
@@ -61,6 +80,11 @@ tr:hover { background:#f5faf9 }
 .example small { display:block }
 footer { padding:23px 0 35px }
 @media(max-width:720px) {
+  #budget:not([hidden]) { grid-template-columns:1fr; padding:16px 14px; gap:16px }
+  #bars { border:none; padding:0; grid-template-columns:auto minmax(15px,1fr) auto auto; font-size:12px; column-gap:7px }
+  #winner { font-size:21px }
+  .choices { gap:8px }
+  #details,select { padding:9px 10px }
   #cases { grid-template-columns:1fr; padding:0 14px 14px }
   .bar,.foot { padding:14px }
   h1 { margin-top:22px }
@@ -99,8 +123,27 @@ footer { padding:23px 0 35px }
   <p>Two test collections and three training sweeps. Each query returns up to five distinct documents.</p>
   <div class="controls">
     <div id="collections" role="group" aria-label="Experiment"></div>
-    <a id="details">Explore query rankings ↗</a>
+    <div class="choices">
+      <select id="metric" aria-label="Metric for latency budget and paired changes">
+        <option value="recall">Recall@5</option><option value="mrr">MRR@5</option><option value="ndcg" selected>NDCG@5</option>
+      </select>
+      <a id="details">Explore query rankings ↗</a>
+    </div>
   </div>
+  <section id="budget" aria-label="Latency budget" hidden>
+    <div>
+      <div class="bar">
+        <label for="limit">P95 latency budget</label>
+        <output id="ms" for="limit"></output>
+      </div>
+      <input id="limit" type="range" min="0" max="8" value="3">
+      <div aria-live="polite">
+        <div id="winner"></div>
+        <small id="verdict"></small>
+      </div>
+    </div>
+    <div id="bars"></div>
+  </section>
   <section>
     <div class="bar"><div><h2 id="title"></h2><p id="context"></p></div><small id="ceiling"></small></div>
     <div class="scroll"><table id="scores"></table></div>
@@ -108,10 +151,7 @@ footer { padding:23px 0 35px }
   </section>
   <section>
     <div class="bar">
-      <div><h2>Paired changes</h2><p>Candidate minus baseline, in percentage points. Each bar shows a paired 95% bootstrap interval.</p></div>
-      <select id="metric" aria-label="Metric for paired changes">
-        <option value="recall">Recall@5</option><option value="mrr">MRR@5</option><option value="ndcg">NDCG@5</option>
-      </select>
+      <div><h2 id="changes">Paired changes</h2><p>Candidate minus baseline, in percentage points. Each bar shows a paired 95% bootstrap interval.</p></div>
     </div>
     <div class="scroll"><table id="intervals"></table></div>
     <p class="foot">Intervals crossing zero are shown in gray. Each comparison uses 2,000 resamples of the same queries, without adjustment for multiple comparisons.</p>
@@ -128,6 +168,19 @@ footer { padding:23px 0 35px }
 "use strict";
 const $ = id => document.getElementById(id);
 const study = JSON.parse($("data").textContent);
+if (study.downloads) {
+  for (const link of document.querySelectorAll('a[href^="results/"]')) {
+    const file = link.getAttribute("href").split("/").pop();
+    const type = file.endsWith(".csv") ? "text/csv" : "application/json";
+    link.href = URL.createObjectURL(new Blob([study.downloads[file]], {type}));
+    link.download = file;
+  }
+  const example = $("details");
+  example.href = URL.createObjectURL(new Blob([study.example], {type:"text/html;charset=utf-8"}));
+  example.textContent = "Explore example queries ↗";
+  example.target = "_blank";
+  example.rel = "noopener";
+}
 const titles = {
   "strategy-comparison": "SciFact", nfcorpus: "NFCorpus", "chunking-sweep": "Chunking",
   "hybrid-tuning": "Fusion", "reranking-depth": "Reranking"
@@ -165,6 +218,34 @@ function row(table, values, tag = "td") {
   }
   table.append(tr);
 }
+function budget(rows) {
+  $("budget").hidden = rows[0].trials < 2;
+  if ($("budget").hidden) return;
+  const limit = [5, 10, 25, 50, 100, 250, 500, 750, 1000][Number($("limit").value)];
+  const metric = $("metric").value;
+  const title = $("metric").selectedOptions[0].textContent;
+  const eligible = rows.filter(r => r.p95_ms <= limit);
+  const best = eligible.sort((a,b) => b[metric] - a[metric] || a.p95_ms - b.p95_ms)[0];
+  $("ms").textContent = count(limit) + " ms";
+  $("limit").setAttribute("aria-valuetext", $("ms").textContent);
+  $("winner").textContent = best ? name(best.setting) : "No setting fits";
+  $("verdict").textContent = best
+    ? "Highest observed " + title + " among " + eligible.length + " eligible " + (eligible.length === 1 ? "setting" : "settings")
+    : "The lowest measured P95 is " + Math.min(...rows.map(r => r.p95_ms)).toFixed(2) + " ms.";
+  const bars = $("bars");
+  bars.replaceChildren(make("div", "Strategy", "labels"), make("div"),
+    make("span", title, "labels"), make("span", "P95", "labels"));
+  const max = Math.max(...rows.map(r => r[metric])) || 1;
+  for (const r of rows) {
+    const cls = r === best ? "chosen" : r.p95_ms > limit ? "limit" : "";
+    const bar = make("div", null, "rail " + cls);
+    const fill = make("div");
+    fill.style.width = 100 * r[metric] / max + "%";
+    bar.append(fill);
+    bars.append(make("div", name(r.setting), cls), bar, make("span", r[metric].toFixed(4), cls),
+      make("span", r.p95_ms.toFixed(2) + " ms", cls));
+  }
+}
 function scores(rows) {
   const table = $("scores");
   table.replaceChildren();
@@ -187,6 +268,7 @@ function scores(rows) {
 }
 function intervals(pairs) {
   const metric = $("metric").value;
+  $("changes").textContent = "Paired changes · " + $("metric").selectedOptions[0].textContent;
   const table = $("intervals");
   table.replaceChildren();
   const max = Math.max(...pairs.flatMap(p => [Math.abs(p[metric+"_low"]), Math.abs(p[metric+"_high"])]));
@@ -239,10 +321,16 @@ function show(id) {
   $("method").textContent = methods[id];
   $("context").textContent = count(first.documents) + " documents · " + count(first.queries) + " queries · " + rows.length + " settings";
   $("ceiling").textContent = "Maximum possible Recall@5 · " + first.max_recall.toFixed(4);
-  $("details").href = id + ".html";
-  $("details").textContent = first.trials > 1 ? "Explore trial 1 rankings ↗" : "Explore query rankings ↗";
+  if (!study.downloads) {
+    $("details").href = id + ".html";
+    $("details").textContent = first.trials > 1 ? "Explore trial 1 rankings ↗" : "Explore query rankings ↗";
+  }
   scores(rows);
-  $("metric").onchange = () => intervals(study.paired.filter(r => r.study === id));
+  $("limit").oninput = () => budget(rows);
+  $("metric").onchange = () => {
+    budget(rows);
+    intervals(study.paired.filter(r => r.study === id));
+  };
   $("metric").onchange();
   examples(study.examples[id]);
 }

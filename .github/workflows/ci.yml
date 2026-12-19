@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,7 +28,7 @@ jobs:
       - id: db
         run: docker compose up --detach --wait db
       - run: uv run --locked pytest
-      - run: uv build
+      - run: uv build --out-dir "$RUNNER_TEMP/packages"
       - name: Check retrieval quality
         id: regression
         if: ${{ !cancelled() && steps.db.outcome == 'success' }}
@@ -57,4 +58,25 @@ jobs:
           name: retrieval-comparison
           path: ${{ runner.temp }}/retrieval/
           retention-days: 14
+          if-no-files-found: error
+      - name: Verify installed wheel and offline demo
+        shell: bash
+        run: |
+          packages="$RUNNER_TEMP/packages"
+          uv pip install --python .venv/bin/python --no-deps --reinstall-package retrieval-lab "$packages"/*.whl
+          .venv/bin/retrieval-lab report --run experiments/ci-baseline.json --format html -o "$RUNNER_TEMP/example.html"
+          .venv/bin/python experiments/study.py demo "$packages/retrieval-lab-demo.html"
+          cmp docs/index.html "$packages/retrieval-lab-demo.html"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$(uv version --short)" ]]; then
+            echo "The tag must match v plus the package version." >&2
+            exit 1
+          fi
+          cd "$packages"
+          sha256sum ./*.whl ./*.tar.gz ./*.html > SHA256SUMS
+      - name: Save release files for review
+        if: ${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: retrieval-lab-release
+          path: ${{ runner.temp }}/packages/
           if-no-files-found: error
