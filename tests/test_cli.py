@@ -208,18 +208,24 @@ def test_offline_report_exports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 def test_yaml_sweep_and_paired_comparison(tmp_path: Path) -> None:
     (tmp_path / "manual.md").write_text("# Alpha\n\nOne two. Three four.\n\n# Beta\n\nAlarm.")
-    (tmp_path / "queries.jsonl").write_text('{"id":"q","query":"alarm","relevance":{"manual":1}}')
+    (tmp_path / "queries.jsonl").write_text(
+        '{"id":"q","query":"alarm","relevance":{"manual":1}}\n'
+        '{"id":"q2","query":"beta","relevance":{"manual":1}}'
+    )
     cli("ingest", ".")
     config = tmp_path / "experiments" / "sweep.yaml"
     config.parent.mkdir()
     config.write_text(
-        "name: split\ndataset: ../queries.jsonl\nhourly_usd: 3.60\n"
+        "name: split\ndataset: ../queries.jsonl\nquery_limit: 1\nhourly_usd: 3.60\n"
         "sweep:\n  chunking: [fixed, recursive, section]\n  chunk_size: [4, 10]\n"
     )
     cli("benchmark", "--config", str(config), "--format", "json", "-o", "sweep.json")
     results = json.loads((tmp_path / "sweep.json").read_bytes())
     assert len(list(csv.DictReader(sdk.export(sdk.load("sweep.json"), "csv").splitlines()))) == 6
     assert [r["chunk_count"] for r in results] == [2, 1, 3, 1, 3, 2]
+    assert all(len(r["queries"]) == 1 for r in results)
+    assert all(r["run"]["query_limit"] == 1 and r["run"]["sampling_seed"] == 42 for r in results)
+    assert len({r["dataset_sha256"] for r in results}) == 1
     history = json.loads(cli("history", "--format", "json").stdout)
     assert history == [r["run"] for r in reversed(results)]
     assert history[0]["compute_usd"] == pytest.approx(history[0]["elapsed_s"] / 1000)

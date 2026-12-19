@@ -10,7 +10,7 @@ import typer
 from pydantic import TypeAdapter
 from sqlalchemy.exc import SQLAlchemyError
 
-from retrieval_lab import reporting, scifact, sdk, storage
+from retrieval_lab import beir, reporting, sdk, storage
 from retrieval_lab.experiments import Experiment, load_experiment, run_experiment
 from retrieval_lab.exports import ExportFormat, Result, check_html
 from retrieval_lab.ingestion import read_documents
@@ -35,10 +35,10 @@ app.add_typer(datasets, name="datasets")
 
 
 @datasets.command()
-def download(name: Literal["scifact"]) -> None:
-    """Download the checksum-verified BEIR SciFact archive."""
+def download(name: beir.Collection) -> None:
+    """Download the checksum-verified BEIR archive."""
     with _handle_errors():
-        typer.echo(scifact.download())
+        typer.echo(beir.download(name))
 
 
 class OutputFormat(StrEnum):
@@ -97,7 +97,15 @@ def run_benchmark(
             help="YAML experiment or sweep. Use instead of benchmark flags.",
         ),
     ] = None,
-    dataset: Annotated[str | None, typer.Option(help="Labeled JSONL path or scifact.")] = None,
+    dataset: Annotated[
+        str | None,
+        typer.Option(
+            help="JSONL path, scifact or nfcorpus. Append :train to use training queries."
+        ),
+    ] = None,
+    query_limit: Annotated[
+        int | None, typer.Option(min=1, help="Use a reproducible sample of this many queries.")
+    ] = None,
     name: Annotated[str, typer.Option(help="Name used in history and comparisons.")] = "benchmark",
     chunking: Annotated[
         Chunking, typer.Option(help="Word windows, recursive boundaries or sections.")
@@ -146,6 +154,7 @@ def run_benchmark(
                 {
                     "name": name,
                     "dataset": dataset,
+                    "query_limit": query_limit,
                     "strategies": [s.strip() for s in strategies.split(",")],
                     "top_k": top_k,
                     "chunking": chunking,
@@ -160,7 +169,7 @@ def run_benchmark(
                     "embedding_usd_per_million": embedding_usd_per_million,
                 }
             )
-        dataset_path = Path(experiment.dataset) if experiment.dataset != "scifact" else None
+        dataset_path = Path(experiment.dataset) if not beir.resolve(experiment.dataset) else None
         _check_output(output_format, output, config, dataset_path)
         configs = experiment.configurations()
     except (OSError, ValueError) as exc:

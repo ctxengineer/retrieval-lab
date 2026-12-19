@@ -1,0 +1,8 @@
+name: fusion
+dataset: scifact:train
+strategies: [hybrid]
+top_k: 5
+chunk_size: 256
+sweep:
+  candidate_count: [10, 50, 100]
+  rrf_k: [10, 60, 100]

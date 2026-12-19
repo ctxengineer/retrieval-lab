@@ -123,6 +123,8 @@ class Environment(BaseModel):
 class RunInfo(RunSummary):
     environment: Environment | None = None
     dataset: str | None = None
+    query_limit: int | None = None
+    sampling_seed: int | None = None
     elapsed_s: float
     cpu_s: float
     process_peak_rss_mib: float | None = None

@@ -245,6 +245,7 @@ function details(index) {
   }
   group("Experiment", {
     Run:run?.name, ID:run?.id, Dataset:run?.dataset, Created:r.created_at,
+    "Query limit":run?.query_limit, "Sampling seed":run?.sampling_seed,
     Documents:count(r.document_count), Chunks:count(r.chunk_count), Queries:count(r.queries.length),
     "Corpus SHA-256":r.corpus_sha256, "Dataset SHA-256":r.dataset_sha256,
   });

@@ -1,0 +1,261 @@
+{
+  "threads": {
+    "OMP_NUM_THREADS": "6",
+    "MKL_NUM_THREADS": "6",
+    "OPENBLAS_NUM_THREADS": "1",
+    "TOKENIZERS_PARALLELISM": "false"
+  },
+  "environment": {
+    "system": "Darwin",
+    "machine": "arm64",
+    "logical_cpus": 10,
+    "python": "3.13.18",
+    "versions": {
+      "retrieval-lab": "0.1.0",
+      "numpy": "2.5.5",
+      "bm25s": "0.3.17",
+      "torch": "2.15.0",
+      "sentence-transformers": "6.3.0",
+      "pgvector": "0.5.1"
+    },
+    "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063"
+  },
+  "models": {
+    "sentence-transformers/multi-qa-MiniLM-L6-cos-v1": {
+      "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+      "device": "cpu"
+    },
+    "cross-encoder/ms-marco-MiniLM-L6-v2": {
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "device": "cpu"
+    }
+  },
+  "inputs": [
+    {
+      "file": "strategy-comparison.json",
+      "sha256": "10cfc5a9047139a7d7baf6920a36fda3c7a598c3888fd391c134e6560ab00ef9",
+      "run_ids": [
+        "0cbedbfeb884"
+      ],
+      "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "experiment": "strategy-comparison.yaml",
+      "dataset": "scifact",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "scifact-fusion.json",
+      "sha256": "24e148f55ad5e942da081a71ab474fc72584333efec8b0bf0c4e458f8b02c116",
+      "run_ids": [
+        "934e00157460"
+      ],
+      "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "experiment": "scifact-fusion.yaml",
+      "dataset": "scifact",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "strategy-comparison-2.json",
+      "sha256": "539e6d20a927f04461e038755c9ed3029f08a414e47655d549a457fa9f1d65ad",
+      "run_ids": [
+        "603011362b8b"
+      ],
+      "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "experiment": "strategy-comparison.yaml",
+      "dataset": "scifact",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "scifact-fusion-2.json",
+      "sha256": "2c2e696f71e17bf982eaadd4f77db2d37bb230d04684cbaffed80cb449cb59f4",
+      "run_ids": [
+        "926e852102dc"
+      ],
+      "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "experiment": "scifact-fusion.yaml",
+      "dataset": "scifact",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "strategy-comparison-3.json",
+      "sha256": "f6d797d7a77eb5dd210150ff76cf2a48e1ba6cd5f4d58d0a992f07b9b0a3577a",
+      "run_ids": [
+        "ba1db0f98535"
+      ],
+      "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "experiment": "strategy-comparison.yaml",
+      "dataset": "scifact",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "scifact-fusion-3.json",
+      "sha256": "41f3cd76c1102b72468f7af100ee77fb167dcaf5785a8c33246fc4ce84d68cf2",
+      "run_ids": [
+        "6b2badebc616"
+      ],
+      "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "experiment": "scifact-fusion.yaml",
+      "dataset": "scifact",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "nfcorpus.json",
+      "sha256": "27c2fd8f2a91be3476d6cbe9270d475a71098c40114b7fc6e23fed12dfe9e0fc",
+      "run_ids": [
+        "bec0cbd730de"
+      ],
+      "dataset_sha256": "67e7731a279d377ee1c35dd2060c48b9d117e195b781f13ed05b716dec50c9a9",
+      "corpus_sha256": "5df883e8629cb80dcafef3a6dc70263758a44e27325fa07f7485a521dd6da2fc",
+      "experiment": "nfcorpus.yaml",
+      "dataset": "nfcorpus",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "nfcorpus-fusion.json",
+      "sha256": "9ce25599ab85cdea48b0babeb668c10d4c12cb052e75e9113ee6018fa2add3da",
+      "run_ids": [
+        "79722f588d56"
+      ],
+      "dataset_sha256": "67e7731a279d377ee1c35dd2060c48b9d117e195b781f13ed05b716dec50c9a9",
+      "corpus_sha256": "5df883e8629cb80dcafef3a6dc70263758a44e27325fa07f7485a521dd6da2fc",
+      "experiment": "nfcorpus-fusion.yaml",
+      "dataset": "nfcorpus",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "nfcorpus-2.json",
+      "sha256": "e537d440554db45051c1fc6f68e7baf01f6e4c188d6dc13e0ca744b0982b1efe",
+      "run_ids": [
+        "31c86195ab6b"
+      ],
+      "dataset_sha256": "67e7731a279d377ee1c35dd2060c48b9d117e195b781f13ed05b716dec50c9a9",
+      "corpus_sha256": "5df883e8629cb80dcafef3a6dc70263758a44e27325fa07f7485a521dd6da2fc",
+      "experiment": "nfcorpus.yaml",
+      "dataset": "nfcorpus",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "nfcorpus-fusion-2.json",
+      "sha256": "12870e4817cb72cc0cee2455a11d259c7f40a589d053ab62b05afcb0fec7c350",
+      "run_ids": [
+        "1196c98aeada"
+      ],
+      "dataset_sha256": "67e7731a279d377ee1c35dd2060c48b9d117e195b781f13ed05b716dec50c9a9",
+      "corpus_sha256": "5df883e8629cb80dcafef3a6dc70263758a44e27325fa07f7485a521dd6da2fc",
+      "experiment": "nfcorpus-fusion.yaml",
+      "dataset": "nfcorpus",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "nfcorpus-3.json",
+      "sha256": "627f309ac0bd2f773ec91b777dc4b9c236c7ef85954ec414bd8ecb4eba4dfa76",
+      "run_ids": [
+        "fbfb2cc6ae3d"
+      ],
+      "dataset_sha256": "67e7731a279d377ee1c35dd2060c48b9d117e195b781f13ed05b716dec50c9a9",
+      "corpus_sha256": "5df883e8629cb80dcafef3a6dc70263758a44e27325fa07f7485a521dd6da2fc",
+      "experiment": "nfcorpus.yaml",
+      "dataset": "nfcorpus",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "nfcorpus-fusion-3.json",
+      "sha256": "ee83dcc90d21b23835a439cec5bffc0a0b039963eabf4888fb37898d26177868",
+      "run_ids": [
+        "23ac48b31772"
+      ],
+      "dataset_sha256": "67e7731a279d377ee1c35dd2060c48b9d117e195b781f13ed05b716dec50c9a9",
+      "corpus_sha256": "5df883e8629cb80dcafef3a6dc70263758a44e27325fa07f7485a521dd6da2fc",
+      "experiment": "nfcorpus-fusion.yaml",
+      "dataset": "nfcorpus",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "chunking-sweep.json",
+      "sha256": "d8800ace0993a161c82853ed8b3886448f27dc214d725a85bf1dee0e35de1046",
+      "run_ids": [
+        "1898a3e42989",
+        "2b36f59a91b3",
+        "64ec7885cb8f",
+        "eb863fe14565",
+        "92fcd3271147",
+        "7664ea73c1d1"
+      ],
+      "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "experiment": "chunking-sweep.yaml",
+      "dataset": "scifact:train",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "hybrid-tuning.json",
+      "sha256": "850d14096be61273f83dcc3ad460c5d37dcaf6495d22e75ca66d199b0fd42bed",
+      "run_ids": [
+        "d6cfbbb5ce05",
+        "7482436d70d9",
+        "da8b963ce5e7",
+        "529663c1f8c1",
+        "2abe132e1a63",
+        "d2b30ddcb861",
+        "66334fca71ac",
+        "8b9956e836b2",
+        "cbc83c7e188d"
+      ],
+      "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "experiment": "hybrid-tuning.yaml",
+      "dataset": "scifact:train",
+      "query_limit": null,
+      "sampling_seed": null,
+      "git_dirty": true
+    },
+    {
+      "file": "reranking-depth.json",
+      "sha256": "f1b4807e69eae2fa37e2df7f900748b7b6beb86018c902f35408f82c00b02d01",
+      "run_ids": [
+        "8535c5ffe9ee",
+        "ce534d9dc95f",
+        "667cccf41308",
+        "ff0f1c0d785c"
+      ],
+      "dataset_sha256": "0c5c1b56d94f305a154dbe2435491bfb23affe575105f2b711f98e2c7c9a3a90",
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "experiment": "reranking-depth.yaml",
+      "dataset": "scifact:train",
+      "query_limit": 200,
+      "sampling_seed": 42,
+      "git_dirty": true
+    }
+  ]
+}

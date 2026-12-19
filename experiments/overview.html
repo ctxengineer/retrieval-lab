@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Retrieval Lab · Strategy study</title>
+<style>
+:root {
+  --ink:#162d36; --muted:#526976; --line:#dbe5e9; --teal:#006e62; --wash:#ecf7f3;
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:var(--ink); background:#f5f8f9; font-variant-numeric:tabular-nums
+}
+* { box-sizing:border-box }
+body,h1,h2,p { margin:0 }
+header { background:white; border-bottom:1px solid var(--line) }
+.frame { margin:auto; width:min(1110px,93%) }
+nav,.bar,.controls,footer { display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap }
+nav { min-height:66px; padding:12px 0 }
+strong { font-size:17px;letter-spacing:-.5px }
+.brand { display:flex; align-items:center; gap:11px }
+nav strong { display:flex; align-items:center; gap:10px }
+nav a { margin-left:14px }
+a { font-size:13px; font-weight:600; text-decoration:none; color:var(--teal) }
+a:hover { text-decoration:underline }
+h1 { font-size:clamp(28px,4vw,40px); line-height:1.16; letter-spacing:-1.4px; margin:32px 0 9px }
+h2 { font-size:18px; letter-spacing:-.4px }
+p,small,footer { color:var(--muted) }
+small,footer { font-size:12px }
+.controls { margin:23px 0 16px }
+#collections { padding:4px; border:1px solid var(--line); border-radius:11px; background:white; display:flex; flex-wrap:wrap; gap:2px }
+button,select { cursor:pointer; color:var(--muted); font:inherit; font-weight:600; font-size:13px; padding:9px 14px; border:0; border-radius:7px; background:white }
+button:hover { background:var(--wash) }
+button[aria-pressed=true] { color:white; background:var(--ink) }
+select { border:1px solid #c6d5db; color:var(--ink) }
+section,.example { border-radius:12px; border:1px solid var(--line); background:white; box-shadow:0 2px 4px #18263304; overflow:hidden }
+section { margin-top:16px }
+.bar { padding:18px 23px }
+.bar p { font-size:13px; margin-top:2px }
+.scroll { overflow:auto }
+table { border-collapse:collapse; width:100%; font-size:13px; white-space:nowrap; text-align:right }
+th,td { padding:11px 15px; border-top:1px solid #e6edef }
+th { background:#f8fafb; font-size:12px; color:var(--muted); font-weight:600 }
+th:first-child,td:first-child { text-align:left; padding-left:23px; font-weight:600 }
+td:last-child,th:last-child { padding-right:23px }
+tr:hover { background:#f5faf9 }
+.best,.win,.loss { padding:3px 6px; color:var(--teal); border-radius:5px; background:#dff5ed; font-weight:650 }
+.best { margin-right:-6px }
+.loss { color:#993e24; background:#feeee7 }
+.foot { font-size:13px; padding:13px 23px; border-top:1px solid var(--line) }
+#intervals td:first-child { font-weight:500 }
+.track { width:29%; min-width:170px; padding:0 16px }
+.axis { text-align:center; height:23px; position:relative; background:linear-gradient(90deg,transparent 49.8%,#a6b7c2 49.8% 50.2%,transparent 50.2%) }
+.key { display:flex;justify-content:space-between; min-width:144px; font-weight:500 }
+.range { position:absolute; top:10px; height:3px; background:currentColor; border-radius:3px }
+.point { position:absolute; top:6px; width:11px; height:11px; border-radius:100%; transform:translateX(-50%); background:currentColor; box-shadow:0 0 0 1px white }
+#cases { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; padding:0 22px 22px }
+.example { padding:15px 16px; overflow-wrap:anywhere; background:#fbfcfd }
+.example .bar { padding:0; font-size:12px; font-weight:600; gap:4px }
+.example p { margin:9px 0; color:var(--ink); font-weight:550 }
+.example small { display:block }
+footer { padding:23px 0 35px }
+@media(max-width:720px) {
+  #cases { grid-template-columns:1fr; padding:0 14px 14px }
+  .bar,.foot { padding:14px }
+  h1 { margin-top:22px }
+  #collections { width:100%; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)) }
+  #collections button { grid-column:span 2; padding:8px 3px }
+  #collections button:nth-child(-n+2) { grid-column:span 3 }
+  nav a { margin:0 10px 0 0 }
+  th,td { padding:10px }
+  th:first-child,td:first-child { padding-left:14px }
+  .track { min-width:145px }
+}
+</style>
+</head>
+<body>
+<header>
+<nav class="frame">
+  <div class="brand">
+    <strong>
+      <svg viewBox="0 0 32 32" width="31" height="31" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#142e35"/>
+        <path d="M6 19l10 5 10-5v4l-10 5-10-5z" fill="#64bcb0"/>
+        <path d="M6 13l10 5 10-5v4l-10 5-10-5z" fill="#a0ecdd"/>
+        <path d="M6 10l10-5 10 5-10 5z" fill="white"/>
+      </svg>Retrieval Lab
+    </strong>
+  </div>
+  <div>
+    <a href="results/scores.csv" download>Scores ↓</a>
+    <a href="results/paired.csv" download>Paired changes ↓</a>
+    <a href="results/timings.csv" download>Timings ↓</a>
+  </div>
+</nav>
+</header>
+<main class="frame">
+  <h1>Retrieval strategy study</h1>
+  <p>Two test collections and three training sweeps. Each query returns up to five distinct documents.</p>
+  <div class="controls">
+    <div id="collections" role="group" aria-label="Experiment"></div>
+    <a id="details">Explore query rankings ↗</a>
+  </div>
+  <section>
+    <div class="bar"><div><h2 id="title"></h2><p id="context"></p></div><small id="ceiling"></small></div>
+    <div class="scroll"><table id="scores"></table></div>
+    <p class="foot"><span id="method"></span> <span id="timing"></span></p>
+  </section>
+  <section>
+    <div class="bar">
+      <div><h2>Paired changes</h2><p>Candidate minus baseline, in percentage points. Each bar shows a paired 95% bootstrap interval.</p></div>
+      <select id="metric" aria-label="Metric for paired changes">
+        <option value="recall">Recall@5</option><option value="mrr">MRR@5</option><option value="ndcg">NDCG@5</option>
+      </select>
+    </div>
+    <div class="scroll"><table id="intervals"></table></div>
+    <p class="foot">Intervals crossing zero are shown in gray. Each comparison uses 2,000 resamples of the same queries, without adjustment for multiple comparisons.</p>
+  </section>
+  <section id="observations">
+    <div class="bar"><div><h2>Query examples</h2><p>Largest observed Recall@5 gains and losses for fusion and reranking. Search by ID in the rankings report.</p></div></div>
+    <div id="cases"></div>
+  </section>
+  <footer><span>Test settings · 256 words · 50 candidates per source · Reranking uses the top 30 from RRF k=60</span>
+    <a href="results/manifest.json">Run metadata ↗</a></footer>
+</main>
+<script type="application/json" id="data">{{STUDY}}</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const study = JSON.parse($("data").textContent);
+const titles = {
+  "strategy-comparison": "SciFact", nfcorpus: "NFCorpus", "chunking-sweep": "Chunking",
+  "hybrid-tuning": "Fusion", "reranking-depth": "Reranking"
+};
+const descriptions = {
+  "strategy-comparison": "SciFact test", nfcorpus: "NFCorpus test",
+  "chunking-sweep": "SciFact training · BM25 chunking",
+  "hybrid-tuning": "SciFact training · Reciprocal rank fusion",
+  "reranking-depth": "SciFact training sample · Reranking depth"
+};
+const names = {bm25: "BM25", vector: "Vector", hybrid: "Hybrid k=60", rerank: "Hybrid + reranking", "hybrid-k10": "Hybrid k=10"};
+const methods = {
+  "strategy-comparison": "SciFact test results were seen during development. The k=10 setting was selected on SciFact training queries.",
+  nfcorpus: "The same settings were transferred from SciFact without tuning on NFCorpus. Many queries have more than five relevant documents.",
+  "chunking-sweep": "All windows have zero overlap. The reference is a fixed window of 256 words.",
+  "hybrid-tuning": "The two parameters are retrieval depth per source and the reciprocal rank fusion constant. All windows use 256 words.",
+  "reranking-depth": "The same 200 training queries were sampled with seed 42 for all depths. Each run rescores a prefix of the same fusion ranking."
+};
+const name = id => names[id] || id;
+const signed = n => (n > 0 ? "+" : "") + (n*100).toFixed(2);
+const count = n => n.toLocaleString("en-US");
+function make(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function row(table, values, tag = "td") {
+  const tr = make("tr");
+  for (const value of values) {
+    const cell = make(tag);
+    cell.append(value);
+    if (value.className === "axis" || value.className === "key") cell.className = "track";
+    tr.append(cell);
+  }
+  table.append(tr);
+}
+function scores(rows) {
+  const table = $("scores");
+  table.replaceChildren();
+  const repeated = rows[0].trials > 1;
+  const headers = ["Setting", "Recall@5", "MRR@5", "NDCG@5", "P50 (ms)", "P95 (ms)"];
+  headers.push(repeated ? "P95 range (ms)" : "Chunks");
+  row(table, headers, "th");
+  for (const item of rows) {
+    const values = ["recall", "mrr", "ndcg", "p50_ms", "p95_ms"].map(key => {
+      const ms = key.endsWith("_ms");
+      const best = (ms ? Math.min : Math.max)(...rows.map(r => r[key]));
+      return make("span", item[key].toFixed(ms ? 2 : 4), item[key] === best ? "best" : "");
+    });
+    const extra = repeated ? item.min_p95_ms.toFixed(2) + " – " + item.max_p95_ms.toFixed(2) : count(item.chunks);
+    row(table, [name(item.setting), ...values, extra]);
+  }
+  $("timing").textContent = repeated
+    ? "Latency is the median of three full trials. The range shows the lowest and highest P95. Loading, indexing and warm-up are excluded."
+    : "One exploratory run per setting. Latency excludes loading, indexing and warm-up. Only the test collections have repeated timing trials.";
+}
+function intervals(pairs) {
+  const metric = $("metric").value;
+  const table = $("intervals");
+  table.replaceChildren();
+  const max = Math.max(...pairs.flatMap(p => [Math.abs(p[metric+"_low"]), Math.abs(p[metric+"_high"])]));
+  const scale = Math.max(1, Math.ceil(max * 100));
+  const position = n => (50 + (n * 100 / scale) * 50) + "%";
+  const key = make("div", null, "key");
+  key.append(make("span", "−"+scale), make("span", "0"), make("span", "+"+scale));
+  const headers = ["Baseline → Candidate", "Change", key, "95% interval"];
+  if (metric === "recall") headers.push("Won / tied / lost");
+  row(table, headers, "th");
+  for (const p of pairs) {
+    const low = p[metric+"_low"], high = p[metric+"_high"];
+    const track = make("div", null, "axis");
+    const line = make("div", null, "range");
+    const dot = make("div", null, "point");
+    track.style.color = low > 0 ? "#008475" : high < 0 ? "#b45232" : "#8094a0";
+    line.style.left = position(low);
+    line.style.right = position(-high);
+    dot.style.left = position(p[metric]);
+    track.append(line, dot);
+    const cells = [
+      name(p.baseline) + " → " + name(p.candidate), signed(p[metric]), track,
+      "[" + signed(low) + ", " + signed(high) + "]"
+    ];
+    if (metric === "recall") cells.push([p.recall_wins, p.recall_ties, p.recall_losses].join(" / "));
+    row(table, cells);
+  }
+}
+function examples(cases) {
+  $("observations").hidden = !cases?.length;
+  $("cases").replaceChildren();
+  for (const example of cases || []) {
+    const card = make("article", null, "example");
+    const heading = make("div", null, "bar");
+    heading.append(
+      make("span", name(example.before) + " → " + name(example.after)),
+      make("span", signed(example.change) + " pp", example.change > 0 ? "win" : "loss")
+    );
+    card.append(heading, make("p", "#" + example.id + " · " + example.query),
+      make("small", "Relevant IDs retrieved before · " + (example.hits_before || "None")),
+      make("small", "Relevant IDs retrieved after · " + (example.hits_after || "None")));
+    $("cases").append(card);
+  }
+}
+function show(id) {
+  for (const button of $("collections").children) button.setAttribute("aria-pressed", button.dataset.id === id);
+  const rows = study.scores.filter(r => r.study === id);
+  const first = rows[0];
+  $("title").textContent = descriptions[id];
+  $("method").textContent = methods[id];
+  $("context").textContent = count(first.documents) + " documents · " + count(first.queries) + " queries · " + rows.length + " settings";
+  $("ceiling").textContent = "Maximum possible Recall@5 · " + first.max_recall.toFixed(4);
+  $("details").href = id + ".html";
+  $("details").textContent = first.trials > 1 ? "Explore trial 1 rankings ↗" : "Explore query rankings ↗";
+  scores(rows);
+  $("metric").onchange = () => intervals(study.paired.filter(r => r.study === id));
+  $("metric").onchange();
+  examples(study.examples[id]);
+}
+for (const [id,title] of Object.entries(titles)) {
+  const button = make("button", title);
+  button.dataset.id = id;
+  button.onclick = () => show(id);
+  $("collections").append(button);
+}
+show("strategy-comparison");
+</script>
+</body>
+</html>

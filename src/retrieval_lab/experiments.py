@@ -1,5 +1,6 @@
 """Validated experiment definitions and repeatable parameter grids."""
 
+import hashlib
 import os
 import platform
 import subprocess
@@ -15,7 +16,7 @@ from uuid import uuid4
 import yaml
 from pydantic import ConfigDict, Field, model_validator
 
-from retrieval_lab import scifact, storage
+from retrieval_lab import beir, storage
 from retrieval_lab.evaluation import benchmark
 from retrieval_lab.ingestion import read_documents, read_questions
 from retrieval_lab.models import (
@@ -35,13 +36,14 @@ class Experiment(BenchmarkConfig):
     name: NonBlank = "benchmark"
     dataset: NonBlank
     documents: NonBlank | None = None
+    query_limit: int | None = Field(default=None, gt=0)
     strategies: list[Strategy] = Field(default_factory=lambda: ["bm25"])
     sweep: dict[str, list[int | float | str]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_inputs(self) -> Self:
-        if self.dataset == "scifact" and self.documents:
-            raise ValueError("SciFact supplies its own corpus")
+        if beir.resolve(self.dataset) and self.documents:
+            raise ValueError(f"{self.dataset} supplies its own corpus")
         for key, values in self.sweep.items():
             if key not in BenchmarkConfig.model_fields:
                 raise ValueError(f"Unknown sweep parameter: {key}")
@@ -66,7 +68,7 @@ def load_experiment(path: Path) -> Experiment:
     except yaml.YAMLError as exc:
         raise ValueError(f"Invalid YAML in {path}: {exc}") from exc
     experiment = Experiment.model_validate(data)
-    if experiment.dataset == "scifact":
+    if beir.resolve(experiment.dataset):
         return experiment
     documents = str(path.parent / experiment.documents) if experiment.documents else None
     return experiment.model_copy(
@@ -116,8 +118,8 @@ def run_experiment(
     experiment: Experiment,
     configs: list[BenchmarkConfig],
 ) -> list[Report | Comparison]:
-    if experiment.dataset == "scifact":
-        documents, questions = scifact.load()
+    if source := beir.resolve(experiment.dataset):
+        documents, questions = beir.load(*source)
     else:
         if experiment.documents:
             documents = read_documents(Path(experiment.documents))
@@ -127,6 +129,15 @@ def run_experiment(
         if not documents:
             raise ValueError("No documents. Run 'retrieval-lab ingest DIRECTORY' first.")
         questions = read_questions(Path(experiment.dataset), {d.id for d in documents})
+
+    if experiment.query_limit is not None:
+        if experiment.query_limit > len(questions):
+            raise ValueError(f"query_limit exceeds the {len(questions)} available questions")
+        # Select once per sweep, independent of input order and Python's process hash seed.
+        questions = sorted(
+            questions,
+            key=lambda q: hashlib.sha256(f"{experiment.seed}:{q.id}".encode()).digest(),
+        )[: experiment.query_limit]
 
     environment = _environment()
     results: list[Report | Comparison] = []
@@ -153,6 +164,8 @@ def run_experiment(
                 created_at=started,
                 environment=environment,
                 dataset=Path(experiment.dataset).name,
+                query_limit=experiment.query_limit,
+                sampling_seed=experiment.seed if experiment.query_limit is not None else None,
                 strategies=experiment.strategies,
                 config=config,
                 elapsed_s=elapsed,

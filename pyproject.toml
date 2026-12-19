@@ -43,6 +43,8 @@ source-include = [
     "experiments/technical-support/**/*.md",
     "experiments/technical-support/*.jsonl",
     "experiments/*.yaml",
+    "experiments/*.py",
+    "experiments/overview.html",
     "experiments/ci-baseline.json",
     "tests/*.py",
     "typings/**/*.pyi",
@@ -61,7 +63,7 @@ target-version = "py313"
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.pyright]
-include = ["src", "tests", "typings"]
+include = ["src", "tests", "typings", "experiments"]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
 
