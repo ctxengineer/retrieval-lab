@@ -10,14 +10,14 @@ import typer
 from pydantic import TypeAdapter
 from sqlalchemy.exc import SQLAlchemyError
 
-from retrieval_lab import reporting, scifact, storage
+from retrieval_lab import reporting, scifact, sdk, storage
 from retrieval_lab.experiments import Experiment, load_experiment, run_experiment
+from retrieval_lab.exports import ExportFormat, Result
 from retrieval_lab.ingestion import read_documents
 from retrieval_lab.models import (
     Chunking,
     Comparison,
     QueryResult,
-    Report,
     RunInfo,
     RunSummary,
     Strategy,
@@ -64,12 +64,13 @@ def _handle_errors() -> Generator[None]:
         raise typer.Exit(1) from exc
 
 
-def _display(result: Report | Comparison, output_format: OutputFormat) -> None:
-    if output_format == OutputFormat.json:
-        typer.echo(result.model_dump_json(indent=2, exclude_none=True))
-        return
-    reports = result.reports if isinstance(result, Comparison) else [result]
-    reporting.show_reports(reports, result.run)
+ReportFormat = Annotated[
+    Literal["terminal", ExportFormat], typer.Option("--format", help="Report output format.")
+]
+OutputPath = Annotated[
+    Path | None, typer.Option("--output", "-o", dir_okay=False, help="Write the export to a file.")
+]
+Title = Annotated[str | None, typer.Option(help="Title for HTML and Markdown reports.")]
 
 
 @app.command()
@@ -119,7 +120,9 @@ def run_benchmark(
     rrf_k: Annotated[int, typer.Option(min=0, help="Reciprocal rank fusion constant.")] = 60,
     chunk_size: Annotated[int, typer.Option(min=1, help="Maximum words per chunk.")] = 256,
     overlap: Annotated[int, typer.Option(min=0, help="Words shared by adjacent chunks.")] = 0,
-    output_format: FormatOption = OutputFormat.terminal,
+    output_format: ReportFormat = "terminal",
+    output: OutputPath = None,
+    title: Title = None,
 ) -> None:
     """Compare retrieval strategies on the same documents and labeled questions."""
     try:
@@ -127,11 +130,13 @@ def run_benchmark(
             for key in ctx.params:
                 source = ctx.get_parameter_source(key)
                 if (
-                    key not in {"config", "output_format"}
+                    key not in {"config", "output_format", "output", "title"}
                     and source
                     and source.name == "COMMANDLINE"
                 ):
-                    raise typer.BadParameter("Use --config alone or with --format.")
+                    raise typer.BadParameter(
+                        "Use --config only with --format, --output or --title."
+                    )
             experiment = load_experiment(config)
         else:
             if not dataset:
@@ -154,23 +159,44 @@ def run_benchmark(
                     "embedding_usd_per_million": embedding_usd_per_million,
                 }
             )
+        dataset_path = Path(experiment.dataset) if experiment.dataset != "scifact" else None
+        _check_output(output_format, output, config, dataset_path)
         configs = experiment.configurations()
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     with _handle_errors():
         results = run_experiment(experiment, configs)
-    _display_runs(results, output_format)
+        _display_runs(results, output_format, output, title)
 
 
-def _display_runs(results: list[Report | Comparison], output_format: OutputFormat) -> None:
-    if len(results) == 1:
-        _display(results[0], output_format)
-    elif output_format == OutputFormat.json:
-        typer.echo(
-            TypeAdapter(list[Report | Comparison]).dump_json(results, indent=2, exclude_none=True)
-        )
-    else:
+def _check_output(output_format: str, output: Path | None, *sources: Path | None) -> None:
+    if output is None:
+        return
+    if output_format == "terminal":
+        raise typer.BadParameter("Choose --format html, markdown, csv or json with --output.")
+    if output.exists() and any(p and p.is_file() and output.samefile(p) for p in sources):
+        raise typer.BadParameter("Use a different output path to preserve the input file.")
+
+
+def _display_runs(
+    results: list[Result],
+    output_format: ReportFormat,
+    output: Path | None,
+    title: str | None,
+) -> None:
+    if output_format != "terminal":
+        content = sdk.export(results, output_format, title=title)
+        if output:
+            output.write_text(content, encoding="utf-8", newline="")
+            typer.echo(f"Saved {output}")
+        else:
+            typer.echo(content, nl=not content.endswith("\n"))
+    elif len(results) > 1:
         reporting.show_sweep(results)
+    else:
+        result = results[0]
+        reports = result.reports if isinstance(result, Comparison) else [result]
+        reporting.show_reports(reports, result.run)
 
 
 RunOption = Annotated[
@@ -179,27 +205,31 @@ RunOption = Annotated[
 ]
 
 
-def _read_report(run: str | None) -> Report | Comparison:
+def _read_runs(run: str | None) -> list[Result]:
     if run:
         path, _, selector = run.partition("#")
         if Path(path).is_file():
-            raw = Path(path).read_bytes()
-            if not raw.lstrip().startswith(b"["):
-                if selector:
-                    raise ValueError("Only a sweep file takes a run selector")
-                return TypeAdapter(Report | Comparison).validate_json(raw)
-            results = TypeAdapter(list[Report | Comparison]).validate_json(raw)
+            results = sdk.load(path)
+            if not selector:
+                return results
             for result in results:
                 if result.run and selector in {result.run.id, result.run.name}:
-                    return result
-            raise ValueError(f"Select a run from this sweep with {path}#NAME or {path}#ID")
+                    return [result]
+            raise ValueError(f"Unknown run {selector} in {path}")
     with storage.workspace() as connection:
-        result = storage.load_report(connection, run)
-    if result is None:
+        saved = storage.load_report(connection, run)
+    if saved is None:
         if run:
             raise ValueError(f"Unknown run: {run}")
         raise ValueError("No report. Run 'retrieval-lab benchmark --dataset FILE' first.")
-    return result
+    return [saved]
+
+
+def _read_report(run: str | None) -> Result:
+    results = _read_runs(run)
+    if len(results) != 1:
+        raise ValueError(f"Select a run with {run}#NAME or {run}#ID")
+    return results[0]
 
 
 @app.command()
@@ -239,17 +269,16 @@ def compare_runs(
 
 
 @app.command()
-def report(output_format: FormatOption = OutputFormat.terminal, run: RunOption = None) -> None:
-    """Display a benchmark without rerunning it."""
+def report(
+    output_format: ReportFormat = "terminal",
+    run: RunOption = None,
+    output: OutputPath = None,
+    title: Title = None,
+) -> None:
+    """Display or export a saved benchmark without rerunning it."""
+    _check_output(output_format, output, Path(run.partition("#")[0]) if run else None)
     with _handle_errors():
-        if run and Path(run).is_file():
-            data = Path(run).read_bytes()
-            if data.lstrip().startswith(b"["):
-                _display_runs(
-                    TypeAdapter(list[Report | Comparison]).validate_json(data), output_format
-                )
-                return
-        _display(_read_report(run), output_format)
+        _display_runs(_read_runs(run), output_format, output, title)
 
 
 @app.command("inspect")

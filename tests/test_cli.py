@@ -1,13 +1,16 @@
+import csv
 import json
 from collections.abc import Iterator
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from bs4 import BeautifulSoup
 from sqlalchemy import create_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 from typer.testing import CliRunner, Result
 
+from retrieval_lab import sdk
 from retrieval_lab.cli import app
 from retrieval_lab.storage import database_url
 
@@ -155,6 +158,29 @@ def test_empty_workspace() -> None:
     assert "retrieval-lab benchmark" in cli("report", exit_code=1).stderr
 
 
+def test_offline_report_exports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cli(*INGEST)
+    name = "=trial,</script><script>alert(1)</script>"
+    cli(*BENCHMARK, "--name", name, "--format", "json", "-o", "run.json")
+    monkeypatch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
+    source = tmp_path / "run.json"
+    report = ["report", "--run", str(source)]
+    cli(*report, "--format", "html", "--title", "Trial", "-o", "report.html")
+    page = BeautifulSoup((tmp_path / "report.html").read_text(), "html.parser")
+    assert len(page.find_all("script")) == 2
+    data = page.select_one("script#data")
+    assert data and data.string
+    payload = json.loads(data.string)
+    result = json.loads(source.read_bytes())
+    assert json.loads(payload["json"]) == result
+    assert payload["markdown"] == sdk.export(sdk.load(source), "markdown", title="Trial")
+    assert "Recall@5" in payload["markdown"]
+    (row,) = csv.DictReader(cli(*report, "--format", "csv").stdout.splitlines())
+    assert row["run_name"] == "'" + name
+    assert float(row["recall"]) == result["metrics"]["recall"]
+    cli(*report, "--format", "html", "-o", "run.json", exit_code=2)
+
+
 def test_yaml_sweep_and_paired_comparison(tmp_path: Path) -> None:
     (tmp_path / "manual.md").write_text("# Alpha\n\nOne two. Three four.\n\n# Beta\n\nAlarm.")
     (tmp_path / "queries.jsonl").write_text('{"id":"q","query":"alarm","relevance":{"manual":1}}')
@@ -165,7 +191,9 @@ def test_yaml_sweep_and_paired_comparison(tmp_path: Path) -> None:
         "name: split\ndataset: ../queries.jsonl\nhourly_usd: 3.60\n"
         "sweep:\n  chunking: [fixed, recursive, section]\n  chunk_size: [4, 10]\n"
     )
-    results = json.loads(cli("benchmark", "--config", str(config), "--format", "json").stdout)
+    cli("benchmark", "--config", str(config), "--format", "json", "-o", "sweep.json")
+    results = json.loads((tmp_path / "sweep.json").read_bytes())
+    assert len(list(csv.DictReader(sdk.export(sdk.load("sweep.json"), "csv").splitlines()))) == 6
     assert [r["chunk_count"] for r in results] == [2, 1, 3, 1, 3, 2]
     history = json.loads(cli("history", "--format", "json").stdout)
     assert history == [r["run"] for r in reversed(results)]

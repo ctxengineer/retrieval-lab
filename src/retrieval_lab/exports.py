@@ -1,0 +1,192 @@
+"""Generate portable benchmark artifacts without a running database or web server."""
+
+import csv
+import html
+import json
+import re
+from collections.abc import Iterator, Sequence
+from importlib.resources import files
+from io import StringIO
+from string import Template
+from typing import Literal
+
+from pydantic import TypeAdapter
+
+from retrieval_lab.models import Comparison, Report, RunInfo
+
+type Result = Report | Comparison
+ExportFormat = Literal["html", "csv", "markdown", "json"]
+
+
+def _rows(results: Sequence[Result]) -> Iterator[tuple[RunInfo | None, Report]]:
+    for result in results:
+        for report in result.reports if isinstance(result, Comparison) else [result]:
+            yield result.run, report
+
+
+def _csv_text(value: str) -> str:
+    # Spreadsheet applications can interpret untrusted run labels as formulas.
+    return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
+
+
+def _csv(results: Sequence[Result]) -> str:
+    buffer = StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "run_id",
+            "run_name",
+            "dataset",
+            "strategy",
+            "top_k",
+            "queries",
+            "documents",
+            "chunks",
+            "chunking",
+            "chunk_size",
+            "overlap",
+            "bm25_k1",
+            "bm25_b",
+            "candidate_count",
+            "rrf_k",
+            "rerank_count",
+            "recall",
+            "mrr",
+            "ndcg",
+            "p50_ms",
+            "p95_ms",
+            "index_ms",
+            "run_embedding_tokens",
+            "run_compute_usd",
+            "run_embedding_usd",
+            "corpus_sha256",
+            "dataset_sha256",
+        ]
+    )
+    for run, report in _rows(results):
+        timing, scores, cfg = report.performance, report.metrics, report.config
+        writer.writerow(
+            [
+                _csv_text(run.id) if run else "",
+                _csv_text(run.name) if run else "",
+                _csv_text(run.dataset or "") if run else "",
+                report.strategy,
+                cfg.top_k,
+                len(report.queries),
+                report.document_count,
+                report.chunk_count,
+                cfg.chunking,
+                cfg.chunk_size,
+                cfg.overlap,
+                cfg.bm25_k1,
+                cfg.bm25_b,
+                cfg.candidate_count,
+                cfg.rrf_k,
+                cfg.rerank_count,
+                scores.recall,
+                scores.mrr,
+                scores.ndcg,
+                timing.p50_ms if timing else None,
+                timing.p95_ms if timing else None,
+                timing.index_ms if timing else None,
+                run.embedding_tokens if run else None,
+                run.compute_usd if run else None,
+                run.embedding_usd if run else None,
+                _csv_text(report.corpus_sha256),
+                _csv_text(report.dataset_sha256),
+            ]
+        )
+    return buffer.getvalue()
+
+
+def _escape(value: str) -> str:
+    text = html.escape(" ".join(value.split()), quote=False)
+    return re.sub(r"([\\`*_{}\[\]()|~])", r"\\\1", text)
+
+
+def _markdown(results: Sequence[Result], title: str) -> str:
+    lines = [f"# {_escape(title)}", ""]
+    for result in results:
+        reports = result.reports if isinstance(result, Comparison) else [result]
+        first, run = reports[0], result.run
+        if run:
+            lines.extend([f"## {_escape(run.name)} · {_escape(run.id)}", ""])
+        cfg = first.config
+        lines.extend(
+            [
+                f"{first.document_count:,} documents · {first.chunk_count:,} chunks · "
+                f"{len(first.queries):,} queries · {cfg.chunking} · {cfg.chunk_size} words · "
+                f"{cfg.overlap} overlap",
+                "",
+                f"| Strategy | Recall@{cfg.top_k} | MRR@{cfg.top_k} | NDCG@{cfg.top_k} "
+                "| P50 (ms) | P95 (ms) | Index (ms) |",
+                "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            ]
+        )
+        for r in reports:
+            t, m = r.performance, r.metrics
+            times = f"{t.p50_ms:.2f} | {t.p95_ms:.2f} | {t.index_ms:.2f}" if t else "— | — | —"
+            lines.append(
+                f"| {r.strategy} | {m.recall:.4f} | {m.mrr:.4f} | {m.ndcg:.4f} | {times} |"
+            )
+        lines.append("")
+        for r in reports:
+            if r.confidence_95:
+                intervals = ", ".join(
+                    f"{_escape(key)} [{ci.low:.4f}, {ci.high:.4f}]"
+                    for key, ci in r.confidence_95.items()
+                )
+                lines.extend([f"**{r.strategy} 95% CI** · {intervals}", ""])
+    return "\n".join(lines)
+
+
+def _json(results: list[Result], *, indent: int | None = None) -> str:
+    if len(results) == 1:
+        return results[0].model_dump_json(indent=indent, exclude_none=True)
+    return TypeAdapter(list[Result]).dump_json(results, indent=indent, exclude_none=True).decode()
+
+
+def _html(results: list[Result], title: str) -> str:
+    assets = files("retrieval_lab").joinpath("templates")
+    page = Template(assets.joinpath("report.html").read_text(encoding="utf-8"))
+    # HTML parses script end tags even inside application/json data blocks.
+    payload = json.dumps(
+        {
+            # Preserve integer precision and document order on download from JavaScript.
+            "json": _json(results),
+            "csv": _csv(results),
+            "markdown": _markdown(results, title),
+        },
+        separators=(",", ":"),
+        allow_nan=False,
+    ).replace("<", "\\u003c")
+    return page.substitute(
+        title=html.escape(title),
+        payload=payload,
+        style=assets.joinpath("report.css").read_text(encoding="utf-8"),
+        script=assets.joinpath("report.js").read_text(encoding="utf-8"),
+    )
+
+
+def export(
+    results: Result | Sequence[Result], format: ExportFormat = "html", *, title: str | None = None
+) -> str:
+    """Render an offline HTML report, a CSV or Markdown summary, or full JSON.
+
+    HTML and JSON include the query text, relevance labels and ranked document IDs.
+    Only share these files with people who can access the underlying evaluation data.
+    """
+    items = [results] if isinstance(results, Report | Comparison) else list(results)
+    if not items:
+        raise ValueError("No benchmark results to export")
+    run = items[0].run
+    title = title or (run.dataset if run else None) or "Retrieval benchmark"
+    if format == "html":
+        return _html(items, title)
+    if format == "csv":
+        return _csv(items)
+    if format == "markdown":
+        return _markdown(items, title)
+    if format == "json":
+        return _json(items, indent=2)
+    raise ValueError(f"Unsupported export format: {format}")

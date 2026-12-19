@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>$title · Retrieval Lab</title>
+<style>$style</style>
+</head>
+<body>
+<header>
+  <div class="frame bar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#142e35"/>
+        <path d="M6 19l10 5 10-5v4l-10 5-10-5z" fill="#64bcb0"/>
+        <path d="M6 13l10 5 10-5v4l-10 5-10-5z" fill="#a0ecdd"/>
+        <path d="M6 10l10-5 10 5-10 5z" fill="white"/>
+      </svg>Retrieval Lab
+      <span class="crumb">Benchmark report</span>
+    </div>
+    <div class="actions">
+      <button class="plain" id="info">Run details</button>
+      <details id="export">
+        <summary>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M2 10v4h12v-4"/></svg>Export
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+        </summary>
+        <div class="menu">
+          <button data-download="csv">CSV summary</button>
+          <button data-download="markdown">Markdown summary</button>
+          <button data-download="json">Full JSON</button>
+          <button id="print">Print report</button>
+        </div>
+      </details>
+    </div>
+  </div>
+</header>
+<main class="frame">
+  <div class="intro">
+    <div>
+      <h1>$title</h1>
+      <div id="context"></div>
+    </div>
+    <div id="date"></div>
+  </div>
+  <noscript>Open this self-contained report with JavaScript enabled to explore rankings.</noscript>
+  <p id="warning" hidden></p>
+  <div class="overview">
+    <section class="plot">
+      <div class="panel-head">
+        <h2>Quality vs. latency</h2>
+        <select id="metric" aria-label="Quality metric"></select>
+      </div>
+      <div id="chart"></div>
+    </section>
+    <section class="scores">
+      <div class="panel-head">
+        <h2>Strategy comparison</h2>
+        <select id="percentile" aria-label="Latency percentile">
+          <option value="p95_ms">P95 latency</option>
+          <option value="p50_ms">P50 latency</option>
+        </select>
+      </div>
+      <div class="scroll">
+        <table id="summary"><thead></thead><tbody></tbody></table>
+      </div>
+      <div id="insight"></div>
+    </section>
+  </div>
+  <section class="explorer">
+    <div class="panel-head">
+      <h2>Query explorer <span id="count"></span></h2>
+      <div class="tools">
+        <label class="search">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="m11 11 4 4"/></svg>
+          <input id="search" type="search" aria-label="Search queries" placeholder="Search queries, IDs or tags">
+        </label>
+        <select id="filter" aria-label="Filter by rank change">
+          <option value="all">All outcomes</option>
+          <option value="better">Improved</option>
+          <option value="worse">Regressed</option>
+          <option value="same">Unchanged</option>
+          <option value="miss">Missed by all</option>
+        </select>
+      </div>
+    </div>
+    <div id="pair">
+      <span>First relevant rank</span>
+      <label>From <select aria-label="Baseline" id="base"></select></label>
+      <label>to <select aria-label="Candidate" id="target"></select></label>
+    </div>
+    <div class="scroll">
+      <table id="queries"><thead></thead><tbody></tbody></table>
+    </div>
+    <div class="pages">
+      <span id="range" role="status"></span>
+      <div class="actions"><button id="previous">Previous</button><button id="next">Next</button></div>
+    </div>
+  </section>
+</main>
+<footer class="frame">Retrieval Lab <span id="fingerprint"></span></footer>
+<dialog id="details" aria-labelledby="detail-title">
+  <div class="panel-head">
+    <h2 id="detail-title">Run details</h2>
+    <button id="close" aria-label="Close details">✕</button>
+  </div>
+  <div class="detail-content">
+    <select id="choice" aria-label="Strategy details"></select>
+    <div id="parameters"></div>
+  </div>
+</dialog>
+<script type="application/json" id="data">$payload</script>
+<script>$script</script>
+</body>
+</html>
