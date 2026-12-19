@@ -53,6 +53,12 @@ h2 { font-size: 17px; line-height: 1.25; letter-spacing: -.45px; font-weight: 65
 #context { display: flex; flex-wrap: wrap; gap: 6px 17px; margin-top: 9px }
 #context span + span::before { content:""; border-left: 1px solid #cbd5da; margin-right: 16px }
 #warning { color: #764807; margin-bottom: 15px }
+#verdict { margin-bottom: 20px; border: 1px solid var(--border); background: white; border-radius: 12px }
+#verdict summary { padding: 15px 22px; height: auto; background: transparent; color: var(--ink); border: none }
+#verdict summary::after { content: "Show details"; margin-left: auto; color: var(--accent) }
+#verdict[open] summary::after { content: "Hide details" }
+#verdict td { white-space: nowrap }
+#verdict p { padding: 13px 22px; font-size: 13px }
 .overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px }
 section, dialog { border-radius: 13px; border: 1px solid var(--border); background: white; box-shadow: 0 2px 3px #163a4604; overflow: hidden }
 section { min-width: 0 }

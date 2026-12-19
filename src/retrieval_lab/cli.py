@@ -12,7 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from retrieval_lab import reporting, scifact, sdk, storage
 from retrieval_lab.experiments import Experiment, load_experiment, run_experiment
-from retrieval_lab.exports import ExportFormat, Result
+from retrieval_lab.exports import ExportFormat, Result, check_html
 from retrieval_lab.ingestion import read_documents
 from retrieval_lab.models import (
     Chunking,
@@ -22,6 +22,7 @@ from retrieval_lab.models import (
     RunSummary,
     Strategy,
 )
+from retrieval_lab.regression import DEFAULT_THRESHOLDS
 from retrieval_lab.statistics import Difference, compare
 
 app = typer.Typer(
@@ -266,6 +267,58 @@ def compare_runs(
         )
     else:
         reporting.show_differences(differences, before.run, after.run)
+
+
+DropOption = Annotated[
+    float, typer.Option(min=0, max=1, help="Allowed absolute score drop (0.02 = 2 points).")
+]
+
+
+@app.command()
+def check(
+    baseline: Annotated[str, typer.Option(help="Reference JSON file or saved run ID/name.")],
+    candidate: Annotated[str, typer.Option(help="Candidate JSON file or saved run ID/name.")],
+    max_recall_drop: DropOption = DEFAULT_THRESHOLDS.max_recall_drop,
+    max_mrr_drop: DropOption = DEFAULT_THRESHOLDS.max_mrr_drop,
+    max_ndcg_drop: DropOption = DEFAULT_THRESHOLDS.max_ndcg_drop,
+    max_p95_increase_pct: Annotated[
+        float | None,
+        typer.Option(min=0, help="Allowed P95 increase in percent. Advisory if omitted."),
+    ] = None,
+    require_confidence: Annotated[
+        bool, typer.Option(help="Fail quality only if the entire paired 95% CI exceeds the budget.")
+    ] = False,
+    output_format: Annotated[
+        Literal["terminal", "json", "markdown"], typer.Option("--format")
+    ] = "terminal",
+    html: Annotated[
+        Path | None, typer.Option(dir_okay=False, help="Write an interactive report.")
+    ] = None,
+) -> None:
+    """Check all strategies against a baseline. Return a nonzero exit code on regression."""
+    with _handle_errors():
+        _check_output(
+            "html", html, Path(baseline.partition("#")[0]), Path(candidate.partition("#")[0])
+        )
+        limits = sdk.Thresholds(
+            max_recall_drop=max_recall_drop,
+            max_mrr_drop=max_mrr_drop,
+            max_ndcg_drop=max_ndcg_drop,
+            max_p95_increase_pct=max_p95_increase_pct,
+            require_confidence=require_confidence,
+        )
+        before, after = _read_report(baseline), _read_report(candidate)
+        result = sdk.check(before, after, limits)
+        if html:
+            html.write_text(check_html(before, after, result), encoding="utf-8")
+    if output_format == "json":
+        typer.echo(result.model_dump_json(indent=2))
+    elif output_format == "markdown":
+        typer.echo(reporting.check_markdown(result), nl=False)
+    else:
+        reporting.show_check(result)
+    if not result.passed:
+        raise typer.Exit(1)
 
 
 @app.command()

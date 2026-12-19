@@ -33,11 +33,24 @@ function option(select, value, text) {
 const entries = results.flatMap((item, i) => {
   const group = item.reports || [item];
   return group.map(r => {
-    const name = item.run?.name || "Run " + (i + 1);
+    const name = data.check ? ["Baseline", "Candidate"][i] : item.run?.name || "Run " + (i + 1);
     return {r, run: item.run, name, queries: new Map(r.queries.map(q => [q.question.id, q]))};
   });
 });
 const first = entries[0].r;
+if (data.check) {
+  const verdict = $("verdict");
+  verdict.hidden = false;
+  verdict.open = data.check.rows.some(cells => ["FAIL", "UNCERTAIN"].includes(cells.at(-1)));
+  verdict.querySelector("p").textContent = data.check.note;
+  row(verdict.querySelector("thead"), data.check.headers, "th");
+  const body = verdict.querySelector("tbody");
+  for (const cells of data.check.rows) {
+    const status = cells.at(-1);
+    const cls = {PASS:"positive", FAIL:"negative", ADVISORY:"dim", UNCERTAIN:"dim"}[status];
+    row(body, [...cells.slice(0,-1), element("span", status, cls)]);
+  }
+}
 const sweep = results.length > 1;
 const commonStrategy = entries.every(e => e.r.strategy === first.strategy);
 const varied = Object.keys(first.config).filter(k => entries.some(e => e.r.config[k] !== first.config[k]));
@@ -63,7 +76,8 @@ if (comparable) context.push("Top " + topK);
 context.push(sweep ? results.length + " runs" :
   entries.length + (entries.length === 1 ? " strategy" : " strategies"));
 $("context").append(...context.map(x => element("span", x)));
-$("date").textContent = new Date(first.created_at).toLocaleDateString("en-US", {
+const datedReport = data.check ? entries.at(-1).r : first;
+$("date").textContent = new Date(datedReport.created_at).toLocaleDateString("en-US", {
   day:"numeric", month:"long", year:"numeric", timeZone:"UTC"
 });
 $("fingerprint").textContent = "Corpus · " + first.corpus_sha256.slice(0, 10);
@@ -319,7 +333,9 @@ const queries = first.queries.map(({question}) => ({
 const pageSize = 10;
 let page = 0;
 const single = entries.length === 1;
-$("target").value = entries.length-1;
+$("target").value = data.check
+  ? entries.findIndex(e => e.name === "Candidate" && e.r.strategy === first.strategy)
+  : entries.length-1;
 if (single) {
   document.querySelectorAll("#pair label").forEach(el => el.hidden = true);
   for (const key of ["better","worse","same"]) $("filter").querySelector('[value="'+key+'"]').remove();

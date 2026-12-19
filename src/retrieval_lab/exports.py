@@ -12,7 +12,9 @@ from typing import Literal
 
 from pydantic import TypeAdapter
 
+from retrieval_lab import reporting
 from retrieval_lab.models import Comparison, Report, RunInfo
+from retrieval_lab.regression import CheckResult
 
 type Result = Report | Comparison
 ExportFormat = Literal["html", "csv", "markdown", "json"]
@@ -146,16 +148,28 @@ def _json(results: list[Result], *, indent: int | None = None) -> str:
     return TypeAdapter(list[Result]).dump_json(results, indent=indent, exclude_none=True).decode()
 
 
-def _html(results: list[Result], title: str) -> str:
+def check_html(baseline: Result, candidate: Result, check: CheckResult) -> str:
+    return _html([baseline, candidate], reporting.check_title(check), check)
+
+
+def _html(results: list[Result], title: str, check: CheckResult | None = None) -> str:
     assets = files("retrieval_lab").joinpath("templates")
     page = Template(assets.joinpath("report.html").read_text(encoding="utf-8"))
+    verdict = None
+    if check:
+        verdict = {
+            "headers": reporting.CHECK_COLUMNS,
+            "rows": reporting.check_rows(check),
+            "note": reporting.check_note(check),
+        }
     # HTML parses script end tags even inside application/json data blocks.
     payload = json.dumps(
         {
             # Preserve integer precision and document order on download from JavaScript.
             "json": _json(results),
             "csv": _csv(results),
-            "markdown": _markdown(results, title),
+            "markdown": reporting.check_markdown(check) if check else _markdown(results, title),
+            "check": verdict,
         },
         separators=(",", ":"),
         allow_nan=False,

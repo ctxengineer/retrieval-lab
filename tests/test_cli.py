@@ -158,6 +158,31 @@ def test_empty_workspace() -> None:
     assert "retrieval-lab benchmark" in cli("report", exit_code=1).stderr
 
 
+def test_regression_check(tmp_path: Path) -> None:
+    # One-word chunks split the matching phrase, so the archive wins a tie for q1.
+    (tmp_path / "archive.md").write_text("alarm details")
+    (tmp_path / "guide.md").write_text("alarm reset")
+    (tmp_path / "notes.md").write_text("reset maintenance")
+    (tmp_path / "questions.jsonl").write_text(
+        '{"id":"q1","query":"alarm reset","relevance":{"guide":1}}\n'
+        '{"id":"q2","query":"maintenance","relevance":{"notes":1}}\n'
+    )
+    cli("ingest", ".")
+    run = ["benchmark", "--dataset", "questions.jsonl", "--top-k", "1", "--format", "json"]
+    cli(*run, "-o", "baseline.json")
+    cli(*run, "--chunk-size", "1", "-o", "candidate.json")
+    check = ["check", "--baseline", "baseline.json", "--candidate", "candidate.json"]
+    failed = cli(*check, "--format", "markdown", "--html", "report.html", exit_code=1)
+    assert "Retrieval check · FAIL" in failed.stdout
+    assert "Recall@1 | 1.0000 | 0.5000 | -0.5000" in failed.stdout
+    assert "Retrieval check · FAIL" in (tmp_path / "report.html").read_text()
+    gated = json.loads(cli(*check, "--require-confidence", "--format", "json").stdout)
+    assert gated["passed"]
+    assert [r["status"] for r in gated["checks"]] == ["uncertain"] * 3 + ["advisory"]
+    limits = ["--max-recall-drop", "0.5", "--max-mrr-drop", "0.5", "--max-ndcg-drop", "0.5"]
+    assert "Retrieval check · PASS" in cli(*check, *limits).stdout
+
+
 def test_offline_report_exports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cli(*INGEST)
     name = "=trial,</script><script>alert(1)</script>"

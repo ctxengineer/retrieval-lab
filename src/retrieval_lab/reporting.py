@@ -1,10 +1,12 @@
 """Terminal views for benchmark summaries and individual query rankings."""
 
+from rich import box
 from rich.console import Console
 from rich.table import Column, Table
 from rich.text import Text
 
 from retrieval_lab.models import Comparison, QueryResult, Report, RunInfo, RunSummary, Strategy
+from retrieval_lab.regression import CheckResult
 from retrieval_lab.statistics import Difference
 
 
@@ -207,3 +209,97 @@ def show_sweep(results: list[Report | Comparison]) -> None:
         table.add_section()
     console.print(table)
     console.print("Use report --run NAME for details or compare BASELINE CANDIDATE for changes.")
+
+
+CHECK_COLUMNS = (
+    "Strategy",
+    "Metric",
+    "Baseline",
+    "Candidate",
+    "Change",
+    "95% CI",
+    "Limit",
+    "Status",
+)
+
+
+def check_rows(result: CheckResult) -> list[list[str]]:
+    rows: list[list[str]] = []
+    limits = result.thresholds.quality_limits()
+    for check in result.checks:
+        if check.metric == "p95_ms":
+            label = "P95 ms"
+            pct = check.increase_pct
+            change = f"{pct:+.2f}%" if pct is not None else "—"
+            budget = result.thresholds.max_p95_increase_pct
+            limit = f"+{budget:g}%" if budget is not None else "—"
+        else:
+            name = "Recall" if check.metric == "recall" else check.metric.upper()
+            label = f"{name}@{result.top_k}"
+            change = f"{check.delta:+.4f}"
+            limit = f"{-limits[check.metric]:g}"
+        ci = check.confidence_95
+        rows.append(
+            [
+                check.strategy.upper(),
+                label,
+                f"{check.baseline:.4f}" if check.baseline is not None else "—",
+                f"{check.candidate:.4f}" if check.candidate is not None else "—",
+                change,
+                f"[{ci.low:+.4f}, {ci.high:+.4f}]" if ci else "—",
+                limit,
+                check.status.upper(),
+            ]
+        )
+    return rows
+
+
+def check_title(result: CheckResult) -> str:
+    title = "Retrieval check · " + ("PASS" if result.passed else "FAIL")
+    uncertain = sum(check.status == "uncertain" for check in result.checks)
+    return f"{title} ({uncertain} uncertain)" if uncertain else title
+
+
+def check_note(result: CheckResult) -> str:
+    noun = "query" if result.queries == 1 else "queries"
+    note = f"{result.queries} {noun} · Paired 95% intervals for quality changes."
+    if result.thresholds.require_confidence:
+        note += " A quality drop fails only when the entire interval exceeds the allowed drop."
+    if result.thresholds.max_p95_increase_pct is None:
+        note += " P95 latency is advisory."
+    return note
+
+
+def show_check(result: CheckResult) -> None:
+    table = Table(
+        "Search",
+        "Metric",
+        "Before",
+        "After",
+        "Change",
+        "95% CI",
+        "Limit",
+        "Status",
+        title=check_title(result),
+        box=box.SIMPLE_HEAD,
+        padding=(0, 0),
+        pad_edge=False,
+    )
+    for cells in check_rows(result):
+        table.add_row(*cells, style="bold red" if cells[-1] == "FAIL" else None)
+    console = Console(markup=False, highlight=False)
+    console.print(table)
+    console.print(check_note(result))
+
+
+def check_markdown(result: CheckResult) -> str:
+    lines = [
+        "## " + check_title(result),
+        "",
+        check_note(result),
+        "",
+        "| " + " | ".join(CHECK_COLUMNS) + " |",
+        "| --- | --- | ---: | ---: | ---: | --- | ---: | --- |",
+    ]
+    lines.extend("| " + " | ".join(row) + " |" for row in check_rows(result))
+    return "\n".join(lines) + "\n"

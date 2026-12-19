@@ -43,6 +43,7 @@ source-include = [
     "experiments/technical-support/**/*.md",
     "experiments/technical-support/*.jsonl",
     "experiments/*.yaml",
+    "experiments/ci-baseline.json",
     "tests/*.py",
     "typings/**/*.pyi",
     "compose.yaml",

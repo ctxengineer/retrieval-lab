@@ -1,0 +1,1053 @@
+{
+  "schema_version": 2,
+  "reports": [
+    {
+      "schema_version": 1,
+      "created_at": "2026-12-17T07:34:19.848572Z",
+      "strategy": "bm25",
+      "config": {
+        "top_k": 2,
+        "chunking": "fixed",
+        "chunk_size": 256,
+        "overlap": 0,
+        "candidate_count": 4,
+        "rerank_count": 3,
+        "rrf_k": 60,
+        "bm25_k1": 1.5,
+        "bm25_b": 0.75,
+        "seed": 42,
+        "bootstrap_samples": 2000
+      },
+      "corpus_sha256": "3a0b20407f81232fc6c77911803892a4aaec67cb94a794c0d93fcbd487b3e3e2",
+      "dataset_sha256": "1ff7ec51bba9ea01a0883c879a4fc7b4bd19a4f2cd8fcddad4aad22983d0cc43",
+      "document_count": 4,
+      "chunk_count": 4,
+      "metrics": {
+        "recall": 0.8,
+        "mrr": 0.8,
+        "ndcg": 0.7719437399704394
+      },
+      "queries": [
+        {
+          "question": {
+            "id": "q1",
+            "query": "E104",
+            "relevance": {
+              "controllers/faults": 2
+            },
+            "tags": [
+              "identifier"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": 0.6432778835296631
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 0.024999957531690598,
+          "stage_ms": {
+            "bm25": 0.02237502485513687
+          }
+        },
+        {
+          "question": {
+            "id": "q2",
+            "query": "firmware version",
+            "relevance": {
+              "controllers/display": 2,
+              "compatibility": 1
+            },
+            "tags": [
+              "graded"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "compatibility",
+              "chunk_index": 0,
+              "score": 0.7758388519287109
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 0.4838952124118805
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 0.8597186998521972
+          },
+          "latency_ms": 0.024958979338407516,
+          "stage_ms": {
+            "bm25": 0.023292144760489464
+          }
+        },
+        {
+          "question": {
+            "id": "q3",
+            "query": "S-30 minimum firmware",
+            "relevance": {
+              "compatibility": 2
+            },
+            "tags": [
+              "identifier"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "compatibility",
+              "chunk_index": 0,
+              "score": 1.7941160202026367
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 0.24194760620594025
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 0.01979200169444084,
+          "stage_ms": {
+            "bm25": 0.018832972273230553
+          }
+        },
+        {
+          "question": {
+            "id": "q4",
+            "query": "duplicate address E207",
+            "relevance": {
+              "controllers/faults": 2,
+              "gateway": 2
+            },
+            "tags": [
+              "multiple-documents"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "gateway",
+              "chunk_index": 0,
+              "score": 0.9091796875
+            },
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": 0.7580230236053467
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 0.017458107322454453,
+          "stage_ms": {
+            "bm25": 0.016709091141819954
+          }
+        },
+        {
+          "question": {
+            "id": "q5",
+            "query": "probe disconnected",
+            "relevance": {
+              "controllers/faults": 2
+            },
+            "tags": [
+              "paraphrase"
+            ]
+          },
+          "hits": [],
+          "metrics": {
+            "recall": 0.0,
+            "mrr": 0.0,
+            "ndcg": 0.0
+          },
+          "latency_ms": 0.010082963854074478,
+          "stage_ms": {
+            "bm25": 0.009415904060006142
+          }
+        }
+      ],
+      "performance": {
+        "p50_ms": 0.01979200169444084,
+        "p95_ms": 0.024999957531690598,
+        "index_ms": 11.242375010624528,
+        "stages": {
+          "bm25": {
+            "p50_ms": 0.018832972273230553,
+            "p95_ms": 0.023292144760489464
+          }
+        }
+      },
+      "confidence_95": {
+        "recall": {
+          "low": 0.4,
+          "high": 1.0
+        },
+        "mrr": {
+          "low": 0.4,
+          "high": 1.0
+        },
+        "ndcg": {
+          "low": 0.3719437399704394,
+          "high": 1.0
+        }
+      }
+    },
+    {
+      "schema_version": 1,
+      "created_at": "2026-12-17T07:34:19.922058Z",
+      "strategy": "vector",
+      "config": {
+        "top_k": 2,
+        "chunking": "fixed",
+        "chunk_size": 256,
+        "overlap": 0,
+        "candidate_count": 4,
+        "rerank_count": 3,
+        "rrf_k": 60,
+        "bm25_k1": 1.5,
+        "bm25_b": 0.75,
+        "seed": 42,
+        "bootstrap_samples": 2000
+      },
+      "corpus_sha256": "3a0b20407f81232fc6c77911803892a4aaec67cb94a794c0d93fcbd487b3e3e2",
+      "dataset_sha256": "1ff7ec51bba9ea01a0883c879a4fc7b4bd19a4f2cd8fcddad4aad22983d0cc43",
+      "document_count": 4,
+      "chunk_count": 4,
+      "metrics": {
+        "recall": 1.0,
+        "mrr": 1.0,
+        "ndcg": 0.9719437399704395
+      },
+      "queries": [
+        {
+          "question": {
+            "id": "q1",
+            "query": "E104",
+            "relevance": {
+              "controllers/faults": 2
+            },
+            "tags": [
+              "identifier"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": 0.3627502918243408
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 0.22313590347766876
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 11.557749938219786,
+          "stage_ms": {
+            "vector": 11.552167125046253
+          }
+        },
+        {
+          "question": {
+            "id": "q2",
+            "query": "firmware version",
+            "relevance": {
+              "controllers/display": 2,
+              "compatibility": 1
+            },
+            "tags": [
+              "graded"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "compatibility",
+              "chunk_index": 0,
+              "score": 0.4064987413288692
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 0.35739593417693216
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 0.8597186998521972
+          },
+          "latency_ms": 10.863250121474266,
+          "stage_ms": {
+            "vector": 10.859916917979717
+          }
+        },
+        {
+          "question": {
+            "id": "q3",
+            "query": "S-30 minimum firmware",
+            "relevance": {
+              "compatibility": 2
+            },
+            "tags": [
+              "identifier"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "compatibility",
+              "chunk_index": 0,
+              "score": 0.5781161692004043
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 0.14113810466073795
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 11.118416907265782,
+          "stage_ms": {
+            "vector": 11.114499997347593
+          }
+        },
+        {
+          "question": {
+            "id": "q4",
+            "query": "duplicate address E207",
+            "relevance": {
+              "controllers/faults": 2,
+              "gateway": 2
+            },
+            "tags": [
+              "multiple-documents"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "gateway",
+              "chunk_index": 0,
+              "score": 0.5042370407510706
+            },
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": 0.32643715520015837
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 11.769082862883806,
+          "stage_ms": {
+            "vector": 11.764333117753267
+          }
+        },
+        {
+          "question": {
+            "id": "q5",
+            "query": "probe disconnected",
+            "relevance": {
+              "controllers/faults": 2
+            },
+            "tags": [
+              "paraphrase"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": 0.2923910269271124
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 0.2047312313638664
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 11.809875024482608,
+          "stage_ms": {
+            "vector": 11.806624941527843
+          }
+        }
+      ],
+      "performance": {
+        "p50_ms": 11.557749938219786,
+        "p95_ms": 11.809875024482608,
+        "index_ms": 129.03070799075067,
+        "embeddings": {
+          "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+          "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+          "device": "cpu",
+          "load_ms": 4655.811249976978,
+          "encoded": 4,
+          "cached": 0,
+          "index_tokens": 199,
+          "query_tokens": 34
+        },
+        "stages": {
+          "vector": {
+            "p50_ms": 11.552167125046253,
+            "p95_ms": 11.806624941527843
+          }
+        }
+      },
+      "confidence_95": {
+        "recall": {
+          "low": 1.0,
+          "high": 1.0
+        },
+        "mrr": {
+          "low": 1.0,
+          "high": 1.0
+        },
+        "ndcg": {
+          "low": 0.9158312199113183,
+          "high": 1.0
+        }
+      }
+    },
+    {
+      "schema_version": 1,
+      "created_at": "2026-12-17T07:34:19.990471Z",
+      "strategy": "hybrid",
+      "config": {
+        "top_k": 2,
+        "chunking": "fixed",
+        "chunk_size": 256,
+        "overlap": 0,
+        "candidate_count": 4,
+        "rerank_count": 3,
+        "rrf_k": 60,
+        "bm25_k1": 1.5,
+        "bm25_b": 0.75,
+        "seed": 42,
+        "bootstrap_samples": 2000
+      },
+      "corpus_sha256": "3a0b20407f81232fc6c77911803892a4aaec67cb94a794c0d93fcbd487b3e3e2",
+      "dataset_sha256": "1ff7ec51bba9ea01a0883c879a4fc7b4bd19a4f2cd8fcddad4aad22983d0cc43",
+      "document_count": 4,
+      "chunk_count": 4,
+      "metrics": {
+        "recall": 1.0,
+        "mrr": 1.0,
+        "ndcg": 0.9719437399704395
+      },
+      "queries": [
+        {
+          "question": {
+            "id": "q1",
+            "query": "E104",
+            "relevance": {
+              "controllers/faults": 2
+            },
+            "tags": [
+              "identifier"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": 0.03278688524590164,
+              "bm25_rank": 1,
+              "vector_rank": 1,
+              "hybrid_rank": 1
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 0.016129032258064516,
+              "vector_rank": 2,
+              "hybrid_rank": 2
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 10.510334046557546,
+          "stage_ms": {
+            "bm25": 0.09487499482929707,
+            "vector": 10.38304204121232,
+            "fusion": 0.025166897103190422
+          }
+        },
+        {
+          "question": {
+            "id": "q2",
+            "query": "firmware version",
+            "relevance": {
+              "controllers/display": 2,
+              "compatibility": 1
+            },
+            "tags": [
+              "graded"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "compatibility",
+              "chunk_index": 0,
+              "score": 0.03278688524590164,
+              "bm25_rank": 1,
+              "vector_rank": 1,
+              "hybrid_rank": 1
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 0.03225806451612903,
+              "bm25_rank": 2,
+              "vector_rank": 2,
+              "hybrid_rank": 2
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 0.8597186998521972
+          },
+          "latency_ms": 11.655375128611922,
+          "stage_ms": {
+            "bm25": 0.10012509301304817,
+            "vector": 11.525582987815142,
+            "fusion": 0.02395804040133953
+          }
+        },
+        {
+          "question": {
+            "id": "q3",
+            "query": "S-30 minimum firmware",
+            "relevance": {
+              "compatibility": 2
+            },
+            "tags": [
+              "identifier"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "compatibility",
+              "chunk_index": 0,
+              "score": 0.03278688524590164,
+              "bm25_rank": 1,
+              "vector_rank": 1,
+              "hybrid_rank": 1
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 0.03225806451612903,
+              "bm25_rank": 2,
+              "vector_rank": 2,
+              "hybrid_rank": 2
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 11.884166160598397,
+          "stage_ms": {
+            "bm25": 0.08770893327891827,
+            "vector": 11.770833050832152,
+            "fusion": 0.019750092178583145
+          }
+        },
+        {
+          "question": {
+            "id": "q4",
+            "query": "duplicate address E207",
+            "relevance": {
+              "controllers/faults": 2,
+              "gateway": 2
+            },
+            "tags": [
+              "multiple-documents"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "gateway",
+              "chunk_index": 0,
+              "score": 0.03278688524590164,
+              "bm25_rank": 1,
+              "vector_rank": 1,
+              "hybrid_rank": 1
+            },
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": 0.03225806451612903,
+              "bm25_rank": 2,
+              "vector_rank": 2,
+              "hybrid_rank": 2
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 10.923000052571297,
+          "stage_ms": {
+            "bm25": 0.09050010703504086,
+            "vector": 10.803749784827232,
+            "fusion": 0.023792032152414322
+          }
+        },
+        {
+          "question": {
+            "id": "q5",
+            "query": "probe disconnected",
+            "relevance": {
+              "controllers/faults": 2
+            },
+            "tags": [
+              "paraphrase"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": 0.01639344262295082,
+              "vector_rank": 1,
+              "hybrid_rank": 1
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 0.016129032258064516,
+              "vector_rank": 2,
+              "hybrid_rank": 2
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 10.681957937777042,
+          "stage_ms": {
+            "bm25": 0.062166014686226845,
+            "vector": 10.591666912660003,
+            "fusion": 0.019042054191231728
+          }
+        }
+      ],
+      "performance": {
+        "p50_ms": 10.923000052571297,
+        "p95_ms": 11.884166160598397,
+        "index_ms": 140.2730830013752,
+        "embeddings": {
+          "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+          "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+          "device": "cpu",
+          "load_ms": 4655.811249976978,
+          "encoded": 4,
+          "cached": 0,
+          "index_tokens": 199,
+          "query_tokens": 34
+        },
+        "stages": {
+          "bm25": {
+            "p50_ms": 0.09050010703504086,
+            "p95_ms": 0.10012509301304817
+          },
+          "vector": {
+            "p50_ms": 10.803749784827232,
+            "p95_ms": 11.770833050832152
+          },
+          "fusion": {
+            "p50_ms": 0.023792032152414322,
+            "p95_ms": 0.025166897103190422
+          }
+        }
+      },
+      "confidence_95": {
+        "recall": {
+          "low": 1.0,
+          "high": 1.0
+        },
+        "mrr": {
+          "low": 1.0,
+          "high": 1.0
+        },
+        "ndcg": {
+          "low": 0.9158312199113183,
+          "high": 1.0
+        }
+      }
+    },
+    {
+      "schema_version": 1,
+      "created_at": "2026-12-17T07:34:20.334270Z",
+      "strategy": "rerank",
+      "config": {
+        "top_k": 2,
+        "chunking": "fixed",
+        "chunk_size": 256,
+        "overlap": 0,
+        "candidate_count": 4,
+        "rerank_count": 3,
+        "rrf_k": 60,
+        "bm25_k1": 1.5,
+        "bm25_b": 0.75,
+        "seed": 42,
+        "bootstrap_samples": 2000
+      },
+      "corpus_sha256": "3a0b20407f81232fc6c77911803892a4aaec67cb94a794c0d93fcbd487b3e3e2",
+      "dataset_sha256": "1ff7ec51bba9ea01a0883c879a4fc7b4bd19a4f2cd8fcddad4aad22983d0cc43",
+      "document_count": 4,
+      "chunk_count": 4,
+      "metrics": {
+        "recall": 1.0,
+        "mrr": 1.0,
+        "ndcg": 0.9719437399704395
+      },
+      "queries": [
+        {
+          "question": {
+            "id": "q1",
+            "query": "E104",
+            "relevance": {
+              "controllers/faults": 2
+            },
+            "tags": [
+              "identifier"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": 7.280304431915283,
+              "bm25_rank": 1,
+              "vector_rank": 1,
+              "hybrid_rank": 1
+            },
+            {
+              "document_id": "compatibility",
+              "chunk_index": 0,
+              "score": -10.21635913848877,
+              "vector_rank": 3,
+              "hybrid_rank": 3
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 29.697916004806757,
+          "stage_ms": {
+            "bm25": 0.07812492549419403,
+            "vector": 10.630707954987884,
+            "fusion": 0.021916814148426056,
+            "rerank": 18.958125030621886
+          }
+        },
+        {
+          "question": {
+            "id": "q2",
+            "query": "firmware version",
+            "relevance": {
+              "controllers/display": 2,
+              "compatibility": 1
+            },
+            "tags": [
+              "graded"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "compatibility",
+              "chunk_index": 0,
+              "score": 5.514248847961426,
+              "bm25_rank": 1,
+              "vector_rank": 1,
+              "hybrid_rank": 1
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": 4.593384265899658,
+              "bm25_rank": 2,
+              "vector_rank": 2,
+              "hybrid_rank": 2
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 0.8597186998521972
+          },
+          "latency_ms": 37.0369590818882,
+          "stage_ms": {
+            "bm25": 0.08433288894593716,
+            "vector": 16.894540982320905,
+            "fusion": 0.025582965463399887,
+            "rerank": 20.023667020723224
+          }
+        },
+        {
+          "question": {
+            "id": "q3",
+            "query": "S-30 minimum firmware",
+            "relevance": {
+              "compatibility": 2
+            },
+            "tags": [
+              "identifier"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "compatibility",
+              "chunk_index": 0,
+              "score": 8.062028884887695,
+              "bm25_rank": 1,
+              "vector_rank": 1,
+              "hybrid_rank": 1
+            },
+            {
+              "document_id": "controllers/display",
+              "chunk_index": 0,
+              "score": -9.958093643188477,
+              "bm25_rank": 2,
+              "vector_rank": 2,
+              "hybrid_rank": 2
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 35.770250018686056,
+          "stage_ms": {
+            "bm25": 0.07991702295839787,
+            "vector": 12.423292035236955,
+            "fusion": 0.021792016923427582,
+            "rerank": 23.23541697114706
+          }
+        },
+        {
+          "question": {
+            "id": "q4",
+            "query": "duplicate address E207",
+            "relevance": {
+              "controllers/faults": 2,
+              "gateway": 2
+            },
+            "tags": [
+              "multiple-documents"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "gateway",
+              "chunk_index": 0,
+              "score": 7.2676472663879395,
+              "bm25_rank": 1,
+              "vector_rank": 1,
+              "hybrid_rank": 1
+            },
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": 5.835299491882324,
+              "bm25_rank": 2,
+              "vector_rank": 2,
+              "hybrid_rank": 2
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 33.410125179216266,
+          "stage_ms": {
+            "bm25": 0.09108404628932476,
+            "vector": 14.527624938637018,
+            "fusion": 0.02354104071855545,
+            "rerank": 18.75445805490017
+          }
+        },
+        {
+          "question": {
+            "id": "q5",
+            "query": "probe disconnected",
+            "relevance": {
+              "controllers/faults": 2
+            },
+            "tags": [
+              "paraphrase"
+            ]
+          },
+          "hits": [
+            {
+              "document_id": "controllers/faults",
+              "chunk_index": 0,
+              "score": -10.103193283081055,
+              "vector_rank": 1,
+              "hybrid_rank": 1
+            },
+            {
+              "document_id": "gateway",
+              "chunk_index": 0,
+              "score": -11.299551010131836,
+              "vector_rank": 3,
+              "hybrid_rank": 3
+            }
+          ],
+          "metrics": {
+            "recall": 1.0,
+            "mrr": 1.0,
+            "ndcg": 1.0
+          },
+          "latency_ms": 28.116333996877074,
+          "stage_ms": {
+            "bm25": 0.07070903666317463,
+            "vector": 10.633333120495081,
+            "fusion": 0.019833911210298538,
+            "rerank": 17.382999882102013
+          }
+        }
+      ],
+      "performance": {
+        "p50_ms": 33.410125179216266,
+        "p95_ms": 37.0369590818882,
+        "index_ms": 140.2730830013752,
+        "embeddings": {
+          "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+          "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+          "device": "cpu",
+          "load_ms": 4655.811249976978,
+          "encoded": 4,
+          "cached": 0,
+          "index_tokens": 199,
+          "query_tokens": 34
+        },
+        "reranker": {
+          "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+          "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+          "device": "cpu",
+          "load_ms": 53.27879195101559
+        },
+        "stages": {
+          "bm25": {
+            "p50_ms": 0.07991702295839787,
+            "p95_ms": 0.09108404628932476
+          },
+          "vector": {
+            "p50_ms": 12.423292035236955,
+            "p95_ms": 16.894540982320905
+          },
+          "fusion": {
+            "p50_ms": 0.021916814148426056,
+            "p95_ms": 0.025582965463399887
+          },
+          "rerank": {
+            "p50_ms": 18.958125030621886,
+            "p95_ms": 23.23541697114706
+          }
+        }
+      },
+      "confidence_95": {
+        "recall": {
+          "low": 1.0,
+          "high": 1.0
+        },
+        "mrr": {
+          "low": 1.0,
+          "high": 1.0
+        },
+        "ndcg": {
+          "low": 0.9158312199113183,
+          "high": 1.0
+        }
+      }
+    }
+  ],
+  "run": {
+    "id": "30cf33c97786",
+    "name": "ci",
+    "created_at": "2026-12-17T07:34:15.041444Z",
+    "strategies": [
+      "bm25",
+      "vector",
+      "hybrid",
+      "rerank"
+    ],
+    "config": {
+      "top_k": 2,
+      "chunking": "fixed",
+      "chunk_size": 256,
+      "overlap": 0,
+      "candidate_count": 4,
+      "rerank_count": 3,
+      "rrf_k": 60,
+      "bm25_k1": 1.5,
+      "bm25_b": 0.75,
+      "seed": 42,
+      "bootstrap_samples": 2000
+    },
+    "environment": {
+      "system": "Darwin",
+      "machine": "arm64",
+      "logical_cpus": 10,
+      "python": "3.13.18",
+      "versions": {
+        "retrieval-lab": "0.1.0",
+        "numpy": "2.5.5",
+        "bm25s": "0.3.17",
+        "torch": "2.15.0",
+        "sentence-transformers": "6.3.0",
+        "pgvector": "0.5.1"
+      },
+      "git_commit": "7cf60a596d3aa2965c59f9a9ca50542a1b8f28f4",
+      "git_dirty": false
+    },
+    "dataset": "questions.jsonl",
+    "elapsed_s": 5.293411749880761,
+    "cpu_s": 4.309637,
+    "process_peak_rss_mib": 560.078125,
+    "embedding_tokens": 301
+  }
+}
