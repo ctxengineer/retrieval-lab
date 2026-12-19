@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import subprocess
+from math import isfinite
 from pathlib import Path
 from statistics import median
 
@@ -14,6 +15,7 @@ from retrieval_lab import sdk
 from retrieval_lab.experiments import load_experiment
 from retrieval_lab.exports import Result
 from retrieval_lab.models import Comparison, QueryResult, Report, RunInfo
+from retrieval_lab.regression import DEFAULT_THRESHOLDS
 
 ROOT = Path(__file__).resolve().parent
 SWEEPS = ("chunking-sweep", "hybrid-tuning", "reranking-depth")
@@ -113,6 +115,63 @@ def label(study: str, report: Report) -> str:
     if report.strategy == "hybrid" and config.rrf_k != 60:
         return f"hybrid-k{config.rrf_k}"
     return report.strategy
+
+
+@app.command()
+def quality(study: str, directory: Path, replay: bool = False) -> None:
+    """Gate a full test split against frozen aggregate scores. Replay reads trial one."""
+    if study not in TESTS:
+        raise typer.BadParameter(f"Choose one of {TESTS}")
+    directory.mkdir(parents=True, exist_ok=True)
+    if not replay:
+        for name in (study, FUSION[study]):
+            path = archive(directory, name)
+            if path.exists():
+                raise typer.BadParameter("Use a fresh directory or --replay")
+            results = sdk.run(ROOT / f"{name}.yaml")
+            path.write_text(sdk.export(results, "json"), encoding="utf-8")
+
+    reference = ROOT / "results"
+    manifest = json.loads((reference / "manifest.json").read_text(encoding="utf-8"))
+    inputs = next(row for row in manifest["inputs"] if row["file"] == archive(ROOT, study).name)
+    with (reference / "scores.csv").open(encoding="utf-8") as stream:
+        baseline = {r["setting"]: r for r in csv.DictReader(stream) if r["study"] == study}
+
+    loaded = load_round(directory, study, 1, [])
+    rows = [r for result in loaded for r in reports(result)]
+    if len(rows) != len(baseline) or {label(study, r) for r in rows} != baseline.keys():
+        raise ValueError("Candidate settings differ from the reference study")
+
+    typer.echo(f"## {TITLES[study]} quality vs. published scores")
+    typer.echo("Each cell shows the candidate score and absolute change. P95 is advisory.\n")
+    typer.echo("| Setting | Queries | Recall@5 | MRR@5 | NDCG@5 | P95 ms | Gate |")
+    typer.echo("| --- | ---: | ---: | ---: | ---: | ---: | --- |")
+    failed = False
+    for report in rows:
+        setting = label(study, report)
+        ref = baseline[setting]
+        if (
+            report.dataset_sha256 != inputs["dataset_sha256"]
+            or report.corpus_sha256 != inputs["corpus_sha256"]
+            or len({q.question.id for q in report.queries}) != len(report.queries)
+            or len(report.queries) != int(ref["queries"])
+            or report.config.top_k != int(ref["top_k"])
+            or not report.performance
+        ):
+            raise ValueError(f"Unmatched inputs or missing measurements for {setting}")
+        verdict = "PASS"
+        cells = [setting, ref["queries"]]
+        for metric, limit in DEFAULT_THRESHOLDS.quality_limits().items():
+            value = float(getattr(report.metrics, metric))
+            delta = value - float(ref[metric])
+            if not isfinite(delta) or not 0 <= value <= 1 or delta < -limit - 1e-12:
+                verdict = "FAIL"
+                failed = True
+            cells.append(f"{value:.4f} ({delta:+.4f})")
+        cells.extend([f"{report.performance.p95_ms:.1f}", verdict])
+        typer.echo("| " + " | ".join(cells) + " |")
+    if failed:
+        raise typer.Exit(1)
 
 
 def summarize_trials(study: str, trials: tuple[Report, ...]) -> Row:

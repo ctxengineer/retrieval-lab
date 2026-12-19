@@ -48,7 +48,7 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 source-include = [
-    ".github/workflows/ci.yml",
+    ".github/workflows/*.yml",
     ".python-version",
     "docs/*.md",
     "docs/index.html",
