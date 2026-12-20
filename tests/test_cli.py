@@ -12,6 +12,8 @@ from typer.testing import CliRunner, Result
 
 from retrieval_lab import sdk
 from retrieval_lab.cli import app
+from retrieval_lab.ingestion import read_documents
+from retrieval_lab.models import Report
 from retrieval_lab.storage import database_url
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "experiments" / "technical-support"
@@ -235,3 +237,39 @@ def test_yaml_sweep_and_paired_comparison(tmp_path: Path) -> None:
     config.write_text("dataset: ../queries.jsonl\nchunk_size: 3\nsweep:\n  overlap: [0, 3]\n")
     assert "overlap" in cli("benchmark", "--config", str(config), exit_code=2).stderr
     assert json.loads(cli("history", "--format", "json").stdout) == history
+
+
+def test_budgeted_evidence_replay(tmp_path: Path) -> None:
+    (tmp_path / "guide.md").write_text("alarm alarm alarm reset.\n\nAlarm reset procedure here.")
+    (tmp_path / "questions.jsonl").write_text('{"id":"q","query":"alarm","relevance":{"guide":1}}')
+    cli("ingest", ".")
+    cli(
+        "benchmark",
+        "--dataset",
+        "questions.jsonl",
+        "--chunk-size",
+        "4",
+        "--format",
+        "json",
+        "-o",
+        "ranking.json",
+    )
+    (report,) = sdk.load("ranking.json")
+    assert isinstance(report, Report)
+    assert report.metrics.recall == 1
+    documents = read_documents(tmp_path)
+    evaluator = sdk.ContextEvaluator(documents, report.config)
+    hits = report.queries[0].hits
+    text = documents[0].text
+    evidence = {"guide": [sdk.EvidenceSpan(text.index("Alarm"), len(text))]}
+    assert evaluator.score(hits, evidence).outcome == "incomplete_chunk"
+    evidence["guide"].append(sdk.EvidenceSpan(0, text.index(".") + 1))
+    clipped = evaluator.score(hits, evidence, max_tokens=4)
+    assert clipped.tokens == 4 and clipped.outcome == "budget_loss"
+    assert clipped.passages[0].text == "alarm alarm alarm reset"
+    assert clipped.assess_answer(correct=False, citations=set()) == "budget_loss"
+    full = evaluator.score(hits, evidence, max_tokens=5)
+    assert full.outcome == "covered" and full.precision == full.recall == 1
+    assert full.assess_answer(correct=False, citations={"guide"}) == "incorrect_answer"
+    assert full.assess_answer(correct=True, citations={"other"}) == "citation_miss"
+    assert full.assess_answer(correct=True, citations={"guide"}) == "passed"

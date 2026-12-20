@@ -15,8 +15,8 @@ from sqlalchemy.schema import CreateTable
 
 from retrieval_lab.models import Chunk, EmbeddingStats, SearchResult
 
-_MODEL = "sentence-transformers/multi-qa-MiniLM-L6-cos-v1"
-_REVISION = "b207367332321f8e44f96e224ef15bc607f4dbf0"
+ENCODER = "sentence-transformers/multi-qa-MiniLM-L6-cos-v1"
+ENCODER_REVISION = "b207367332321f8e44f96e224ef15bc607f4dbf0"
 
 _embeddings = Table(
     "lab_embeddings",
@@ -36,7 +36,7 @@ _chunks = Table(
 
 
 def _key(content: str) -> str:
-    return hashlib.sha256(f"{_MODEL}@{_REVISION}\0{content}".encode()).hexdigest()
+    return hashlib.sha256(f"{ENCODER}@{ENCODER_REVISION}\0{content}".encode()).hexdigest()
 
 
 class _Tokenizer(Protocol):
@@ -75,12 +75,12 @@ class VectorRetriever:
 
         self._connection = connection
         try:
-            model = SentenceTransformer(_MODEL, revision=_REVISION, device="cpu")
+            model = SentenceTransformer(ENCODER, revision=ENCODER_REVISION, device="cpu")
             self._model = model
             self._tokenizer = model.tokenizer
             self._max_length = model.max_seq_length or 512
         except (OSError, RuntimeError) as exc:
-            raise ValueError(f"Cannot load {_MODEL} at {_REVISION}: {exc}") from exc
+            raise ValueError(f"Cannot load {ENCODER} at {ENCODER_REVISION}: {exc}") from exc
         self._load_ms = (perf_counter() - start) * 1000
 
     def count_tokens(self, inputs: list[str]) -> int:
@@ -126,8 +126,8 @@ class VectorRetriever:
 
         conn.execute(text("ANALYZE lab_search_chunks"))
         return EmbeddingStats(
-            model=_MODEL,
-            revision=_REVISION,
+            model=ENCODER,
+            revision=ENCODER_REVISION,
             device="cpu",
             load_ms=self._load_ms,
             encoded=len(missing),

@@ -28,6 +28,7 @@ class Chunk:
     document_id: str
     index: int
     text: str
+    start: int
 
 
 class Question(BaseModel):

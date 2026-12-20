@@ -20,12 +20,23 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from retrieval_lab.context import ContextEvaluator, EvidenceSpan
 from retrieval_lab.experiments import Experiment, load_experiment, run_experiment
 from retrieval_lab.exports import Result, export
 from retrieval_lab.regression import Thresholds, check
 from retrieval_lab.statistics import compare
 
-__all__ = ["Experiment", "Thresholds", "check", "compare", "export", "load", "run"]
+__all__ = [
+    "ContextEvaluator",
+    "EvidenceSpan",
+    "Experiment",
+    "Thresholds",
+    "check",
+    "compare",
+    "export",
+    "load",
+    "run",
+]
 
 
 def run(experiment: Experiment | str | Path) -> list[Result]:

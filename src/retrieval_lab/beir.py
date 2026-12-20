@@ -36,17 +36,21 @@ def download(name: Collection) -> Path:
     if name not in _SHA256:
         raise ValueError(f"Unsupported BEIR collection: {name}")
     url = f"https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/{name}.zip"
-    path = Path(".retrieval-lab") / f"{name}.zip"
+    return verified_download(url, f"{name}.zip", _SHA256[name])
+
+
+def verified_download(url: str, filename: str, checksum: str) -> Path:
+    path = Path(".retrieval-lab") / filename
     if path.exists():
-        if hashlib.sha256(path.read_bytes()).hexdigest() != _SHA256[name]:
-            raise ValueError(f"Invalid {name} checksum. Remove {path} before retrying.")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != checksum:
+            raise ValueError(f"Invalid {filename} checksum. Remove {path} before retrying.")
         return path
 
     path.parent.mkdir(exist_ok=True)
     with urlopen(url, timeout=60) as response:
         data = response.read()
-    if hashlib.sha256(data).hexdigest() != _SHA256[name]:
-        raise ValueError(f"Downloaded {name} archive failed checksum validation")
+    if hashlib.sha256(data).hexdigest() != checksum:
+        raise ValueError(f"Downloaded {filename} archive failed checksum validation")
     with TemporaryDirectory(dir=path.parent) as directory:
         temporary = Path(directory) / path.name
         temporary.write_bytes(data)

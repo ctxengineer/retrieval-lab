@@ -11,7 +11,7 @@ WORD = re.compile(r"\w+(?:[.-]\w+)*")
 _BREAKS = (re.compile(r"\n+"), re.compile(r"(?<=[.!?])\s+"))
 
 
-def _windows(text: str, config: BenchmarkConfig) -> Iterator[str]:
+def _windows(text: str, config: BenchmarkConfig) -> Iterator[tuple[int, str]]:
     starts = [match.start() for match in WORD.finditer(text)]
     boundaries: list[list[int]] = []
     if config.chunking != "fixed":
@@ -32,7 +32,8 @@ def _windows(text: str, config: BenchmarkConfig) -> Iterator[str]:
                     break
         left = starts[start] if start else 0
         right = starts[end] if end < len(starts) else len(text)
-        yield text[left:right].strip()
+        window = text[left:right]
+        yield left + len(window) - len(window.lstrip()), window.strip()
         if end >= len(starts):
             break
         start = end - config.overlap
@@ -43,6 +44,6 @@ def chunk_document(document: Document, config: BenchmarkConfig) -> Iterator[Chun
     offsets = [0, *starts, len(document.text)]
     index = 0
     for left, right in pairwise(offsets):
-        for text in _windows(document.text[left:right], config):
-            yield Chunk(document.id, index, text)
+        for start, text in _windows(document.text[left:right], config):
+            yield Chunk(document.id, index, text, left + start)
             index += 1
