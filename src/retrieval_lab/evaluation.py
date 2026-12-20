@@ -71,7 +71,7 @@ def evaluate(pipeline: Pipeline, questions: list[Question]) -> list[QueryResult]
     return results
 
 
-def _fingerprint(records: Sequence[BaseModel]) -> str:
+def fingerprint(records: Sequence[BaseModel]) -> str:
     digest = hashlib.sha256()
     for record in records:
         line = json.dumps(
@@ -102,8 +102,8 @@ def benchmark(
         raise ValueError("At least one question is required")
     documents = sorted(documents, key=lambda doc: doc.id)
     chunks = [chunk for doc in documents for chunk in chunk_document(doc, config)]
-    corpus_sha256 = _fingerprint(documents)
-    dataset_sha256 = _fingerprint(questions)
+    corpus_sha256 = fingerprint(documents)
+    dataset_sha256 = fingerprint(questions)
     # Build each index once. Each measured pipeline still runs its own queries.
     sources: dict[str, Retriever] = {}
     build_times: dict[str, float] = {}

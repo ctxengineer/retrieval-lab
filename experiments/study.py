@@ -426,7 +426,10 @@ def analyze(directory: Path) -> None:
         "inputs": provenance,
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    render(directory / "index.html", {"scores": scores, "paired": differences, "examples": cases})
+    data: dict[str, object] = {"scores": scores, "paired": differences, "examples": cases}
+    if (output / "slices.csv").exists() and (output / "cases.csv").exists():
+        data.update(diagnostics(output))
+    render(directory / "index.html", data)
     typer.echo(f"Saved {directory / 'index.html'} and {output}")
 
 
@@ -436,12 +439,28 @@ def render(path: Path, data: dict[str, object]) -> None:
     path.write_text(template.replace("{{STUDY}}", payload), encoding="utf-8", newline="\n")
 
 
+def diagnostics(directory: Path) -> dict[str, list[dict[str, str]]]:
+    return {
+        name: list(
+            csv.DictReader((directory / f"{name}.csv").read_text(encoding="utf-8").splitlines())
+        )
+        for name in ("slices", "cases")
+    }
+
+
 @app.command()
 def demo(output: Path) -> None:
-    """Build the offline demo from aggregate measurements and the public example."""
+    """Build the offline demo from published measurements, ranked IDs and the public example."""
     files = {
         name: (ROOT / "results" / name).read_text(encoding="utf-8")
-        for name in ("scores.csv", "paired.csv", "timings.csv", "manifest.json")
+        for name in (
+            "scores.csv",
+            "paired.csv",
+            "timings.csv",
+            "manifest.json",
+            "slices.csv",
+            "cases.csv",
+        )
     }
 
     def rows(name: str) -> list[Row]:
@@ -458,6 +477,7 @@ def demo(output: Path) -> None:
             "scores": rows("scores.csv"),
             "paired": rows("paired.csv"),
             "examples": {},
+            **diagnostics(ROOT / "results"),
             "downloads": files,
             "example": sdk.export(example, title="Equipment manuals · Example"),
         },

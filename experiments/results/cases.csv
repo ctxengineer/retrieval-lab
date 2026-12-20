@@ -1,0 +1,61 @@
+study,query_id,outcome,delta_ndcg,bm25,vector,hybrid,rerank,hybrid-k10
+strategy-comparison,100,lost,-1.0,4381486 at #1,,,4381486 at #1 (from fused #19),
+strategy-comparison,128,lost,-0.5,8290953 at #3,,,8290953 at #5 (from fused #8),
+strategy-comparison,133,recovered,0.48522855511632257,,"12640810 at #2, 6969753 at #3, 16280642 at #4","12640810 at #1, 6969753 at #4","12640810 at #2 (from fused #1), 16280642 at #3 (from fused #8)","12640810 at #1, 6969753 at #4"
+strategy-comparison,183,recovered,0.6309297535714575,,12827098 at #2,12827098 at #2,12827098 at #1 (from fused #2),12827098 at #2
+strategy-comparison,185,lost,-0.6309297535714575,18340282 at #2,,,18340282 at #4 (from fused #10),
+strategy-comparison,212,lost,-1.0,22038539 at #1,,,22038539 at #3 (from fused #12),
+strategy-comparison,213,lost,-0.38685280723454163,13625993 at #5,,,,
+strategy-comparison,295,lost,-1.0,20310709 at #1,,,20310709 at #1 (from fused #11),
+strategy-comparison,312,recovered,0.38685280723454163,,,6173523 at #5,,6173523 at #5
+strategy-comparison,384,recovered,0.38685280723454163,,13770184 at #4,13770184 at #5,,13770184 at #5
+strategy-comparison,415,lost,-0.38685280723454163,6309659 at #5,,,6309659 at #2 (from fused #6),
+strategy-comparison,439,recovered,0.38685280723454163,,,4423559 at #3,4423559 at #1 (from fused #3),4423559 at #5
+strategy-comparison,440,recovered,0.5,,4423559 at #4,4423559 at #2,4423559 at #1 (from fused #2),4423559 at #3
+strategy-comparison,478,recovered,1.0,,14767844 at #1,14767844 at #2,14767844 at #1 (from fused #2),14767844 at #1
+strategy-comparison,514,recovered,0.6309297535714575,,16256507 at #1,16256507 at #3,16256507 at #4 (from fused #3),16256507 at #2
+strategy-comparison,540,recovered,0.38685280723454163,,11886686 at #1,11886686 at #2,11886686 at #3 (from fused #2),11886686 at #2
+strategy-comparison,628,recovered,0.6309297535714575,,24512064 at #2,24512064 at #2,24512064 at #1 (from fused #2),24512064 at #2
+strategy-comparison,756,recovered,0.5,,2831620 at #2,2831620 at #3,2831620 at #5 (from fused #3),2831620 at #3
+strategy-comparison,936,lost,-1.0,5483793 at #1,,,5483793 at #1 (from fused #9),
+strategy-comparison,1021,lost,-0.38685280723454163,9433958 at #5,,,9433958 at #2 (from fused #6),
+strategy-comparison,1024,lost,-0.6309297535714575,5373138 at #2,,,5373138 at #1 (from fused #14),
+strategy-comparison,1041,lost,-0.38685280723454163,25254425 at #2,,,,
+strategy-comparison,1088,recovered,0.6309297535714575,,37549932 at #1,37549932 at #5,37549932 at #1 (from fused #5),37549932 at #2
+strategy-comparison,1099,lost,-0.5,7662206 at #3,,,7662206 at #4 (from fused #6),
+strategy-comparison,1100,lost,-0.6309297535714575,7662206 at #2,,,7662206 at #4 (from fused #9),
+strategy-comparison,1180,lost,-0.38685280723454163,31272411 at #5,,,31272411 at #1 (from fused #10),
+strategy-comparison,1194,recovered,0.6309297535714575,,11419230 at #1,11419230 at #2,11419230 at #1 (from fused #2),11419230 at #2
+strategy-comparison,1221,recovered,0.38685280723454163,,19736671 at #1,,,19736671 at #5
+strategy-comparison,1225,lost,-1.0,9650982 at #1,,,9650982 at #1 (from fused #11),
+strategy-comparison,1303,recovered,0.6309297535714575,,12631697 at #1,12631697 at #3,12631697 at #1 (from fused #3),12631697 at #2
+strategy-comparison,1316,recovered,0.5,,,27910499 at #1,,27910499 at #3
+strategy-comparison,1362,lost,-0.5,8290953 at #3,,,,
+strategy-comparison,1370,recovered,0.38685280723454163,,2425364 at #3,2425364 at #5,2425364 at #2 (from fused #5),2425364 at #5
+nfcorpus,PLAIN-12,recovered,0.06560253875617089,,MED-2514 at #2,MED-2514 at #5,,MED-2514 at #5
+nfcorpus,PLAIN-33,recovered,0.3156484524795145,,"MED-2723 at #1, MED-2715 at #4, MED-2722 at #5",MED-2715 at #3,"MED-2723 at #2 (from fused #15), MED-2721 at #4 (from fused #22)","MED-2715 at #3, MED-2723 at #4"
+nfcorpus,PLAIN-44,recovered,0.13120507751234178,,MED-2800 at #5,MED-2810 at #5,,MED-2810 at #5
+nfcorpus,PLAIN-123,recovered,0.16958010263680806,,"MED-3483 at #1, MED-3476 at #4",MED-3483 at #1,"MED-3483 at #2 (from fused #1), MED-3476 at #3 (from fused #9)",MED-3483 at #1
+nfcorpus,PLAIN-248,lost,-0.13120507751234178,MED-5337 at #5,"MED-4233 at #4, MED-4234 at #5",,MED-4234 at #1 (from fused #16),
+nfcorpus,PLAIN-613,recovered,0.14606834984270645,,MED-1198 at #1,MED-1198 at #4,MED-1198 at #1 (from fused #4),MED-1198 at #4
+nfcorpus,PLAIN-977,recovered,0.23463936301137822,,MED-4402 at #4,MED-4402 at #5,,MED-4402 at #3
+nfcorpus,PLAIN-1320,lost,-0.38356636737133565,"MED-2758 at #2, MED-2760 at #3",,,"MED-2760 at #1 (from fused #12), MED-2758 at #3 (from fused #10)",
+nfcorpus,PLAIN-1374,lost,-0.16958010263680806,MED-4747 at #3,,,"MED-4747 at #3 (from fused #10), MED-4897 at #4 (from fused #6)",
+nfcorpus,PLAIN-1537,recovered,0.38356636737133565,,"MED-4514 at #2, MED-4515 at #3, MED-2588 at #5","MED-2588 at #3, MED-4514 at #4","MED-2588 at #2 (from fused #3), MED-1616 at #3 (from fused #16), MED-2591 at #4 (from fused #15)","MED-4514 at #2, MED-2588 at #3"
+nfcorpus,PLAIN-1656,lost,-0.13120507751234178,MED-4819 at #5,,,,
+nfcorpus,PLAIN-1897,recovered,0.2640681225725909,,MED-4992 at #3,MED-4992 at #4,,MED-4992 at #4
+nfcorpus,PLAIN-2081,recovered,0.5,,MED-4303 at #1,,MED-4303 at #1 (from fused #8),MED-4303 at #3
+nfcorpus,PLAIN-2386,recovered,0.13120507751234178,,MED-3175 at #3,MED-3175 at #5,MED-3175 at #2 (from fused #5),MED-3175 at #5
+nfcorpus,PLAIN-2460,recovered,0.34519134224686937,,MED-1238 at #1,"MED-1236 at #3, MED-1238 at #5",MED-1238 at #5 (from fused #5),"MED-1238 at #2, MED-1236 at #5"
+nfcorpus,PLAIN-2850,recovered,0.09797563950575583,,MED-4167 at #1,,,MED-4167 at #5
+nfcorpus,PLAIN-2870,recovered,0.25326335410655304,,MED-4531 at #1,MED-4531 at #3,MED-4531 at #1 (from fused #3),MED-4531 at #1
+nfcorpus,PLAIN-2960,lost,-0.3273949503887395,MED-4370 at #4,,,MED-4370 at #4 (from fused #10),
+nfcorpus,PLAIN-2970,recovered,0.19595127901151166,,MED-4382 at #2,,MED-4382 at #2 (from fused #7),MED-4382 at #5
+nfcorpus,PLAIN-3131,recovered,0.1968740777898919,,MED-4620 at #1,MED-4620 at #3,"MED-4620 at #1 (from fused #3), MED-4619 at #3 (from fused #26)",MED-4620 at #3
+nfcorpus,PLAIN-3141,recovered,0.15232257932946242,,,MED-4644 at #4,,MED-4644 at #5
+nfcorpus,PLAIN-3151,recovered,0.4468535299918563,,"MED-4664 at #2, MED-4660 at #3, MED-4662 at #4, MED-4666 at #5","MED-4662 at #4, MED-4660 at #5","MED-4666 at #4 (from fused #7), MED-4662 at #5 (from fused #4)","MED-4664 at #3, MED-4660 at #4, MED-4662 at #5"
+nfcorpus,PLAIN-3181,recovered,0.14606834984270645,,,MED-1790 at #1,,MED-1790 at #4
+nfcorpus,PLAIN-3241,recovered,0.21814917926546643,,MED-4841 at #1,MED-4841 at #4,MED-4841 at #1 (from fused #4),MED-4841 at #4
+nfcorpus,PLAIN-3261,lost,-0.16957810039284818,MED-4873 at #4,,,MED-4873 at #3 (from fused #7),
+nfcorpus,PLAIN-3322,lost,-0.16958010263680806,MED-2584 at #3,MED-2581 at #3,,,
+nfcorpus,PLAIN-3402,recovered,0.13120507751234178,,MED-3744 at #5,,,MED-3744 at #5

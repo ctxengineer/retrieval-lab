@@ -78,6 +78,13 @@ tr:hover { background:#f5faf9 }
 .example .bar { padding:0; font-size:12px; font-weight:600; gap:4px }
 .example p { margin:9px 0; color:var(--ink); font-weight:550 }
 .example small { display:block }
+#coverage { background:var(--wash); border-color:#bfdfd7; padding:16px 23px }
+#coverage p { color:#214b4a; margin-top:4px }
+#coverage a { white-space:nowrap }
+#query-table td:last-child { white-space:normal; overflow-wrap:anywhere }
+#query-table th:first-child { width:28% }
+#selection { background:#f8fafb; border-top:1px solid var(--line) }
+#selection select,#slices select { max-width:100% }
 footer { padding:23px 0 35px }
 @media(max-width:720px) {
   #budget:not([hidden]) { grid-template-columns:1fr; padding:16px 14px; gap:16px }
@@ -145,6 +152,10 @@ footer { padding:23px 0 35px }
     <div id="bars"></div>
   </section>
   <section>
+    <div id="coverage" hidden>
+      <div class="bar" style="padding:0"><h2 id="tradeoff"></h2><a href="#slices">Inspect gains and losses ↓</a></div>
+      <p id="coverage-note"></p>
+    </div>
     <div class="bar"><div><h2 id="title"></h2><p id="context"></p></div><small id="ceiling"></small></div>
     <div class="scroll"><table id="scores"></table></div>
     <p class="foot"><span id="method"></span> <span id="timing"></span></p>
@@ -155,6 +166,20 @@ footer { padding:23px 0 35px }
     </div>
     <div class="scroll"><table id="intervals"></table></div>
     <p class="foot">Intervals crossing zero are shown in gray. Each comparison uses 2,000 resamples of the same queries, without adjustment for multiple comparisons.</p>
+  </section>
+  <section id="slices" hidden>
+    <div class="bar">
+      <div><h2>Which queries changed?</h2><p>Trial 1 · A recovery takes a query from zero relevant hits to at least one in the top five. A loss does the reverse.</p></div>
+      <select id="contrast" aria-label="Compare strategies by query type"></select>
+    </div>
+    <div class="scroll"><table id="groups"></table></div>
+    <p class="foot">A rare term occurs in at most 0.1% of documents and at least one. Overlap is the largest share of distinct query terms found in any relevant document. Groups overlap. Small samples and multiple comparisons make these intervals exploratory. <a href="results/slices.csv" download>Query slices ↓</a></p>
+    <div class="bar" id="selection">
+      <div><h2>BM25 → Hybrid k=10</h2><p id="case-description"></p></div>
+      <select id="query-id" aria-label="Query ID and outcome"></select>
+    </div>
+    <table id="query-table"></table>
+    <p class="foot">Only relevant hits are shown. Reranking starts from Hybrid k=60. Use the query ID to look up the original BEIR question. <a href="results/cases.csv" download>All changes in coverage ↓</a></p>
   </section>
   <section id="observations">
     <div class="bar"><div><h2>Query examples</h2><p>Largest observed Recall@5 gains and losses for fusion and reranking. Search by ID in the rankings report.</p></div></div>
@@ -313,6 +338,59 @@ function examples(cases) {
     $("cases").append(card);
   }
 }
+function diagnostics(id) {
+  const groups = (study.slices || []).filter(g => g.study === id);
+  const cases = (study.cases || []).filter(c => c.study === id);
+  $("coverage").hidden = $("slices").hidden = !groups.length;
+  if (!groups.length) return;
+  const total = groups.find(g => g.baseline === "bm25" && g.candidate === "hybrid-k10" && g.slice === "All queries");
+  const net = Number(total.net);
+  $("tradeoff").textContent = "Hybrid k=10 vs. BM25 · " + total.recovered + " recovered, " + total.lost + " lost, net " + (net > 0 ? "+" : "") + net;
+  const tuned = study.scores.find(r => r.study === id && r.setting === "hybrid-k10");
+  const evidence = Number(total.low) > 0
+    ? "The paired NDCG@5 interval favors tuned hybrid. Its measured P95 was " + tuned.p95_ms.toFixed(1) + " ms."
+    : Number(total.high) < 0 ? "The paired NDCG@5 interval favors BM25."
+    : "The paired NDCG@5 interval includes zero. Favor BM25 when latency is tight.";
+  $("coverage-note").textContent = "BM25 missed " + total.misses + " of " + total.queries + " queries. " + evidence;
+  const contrast = $("contrast");
+  contrast.replaceChildren();
+  const title = g => name(g.baseline) + " → " + name(g.candidate);
+  for (const g of groups.filter(g => g.slice === "All queries")) contrast.append(make("option", title(g)));
+  contrast.onchange = () => {
+    const table = $("groups");
+    table.replaceChildren();
+    row(table, ["Query type", "Count", "Misses before", "Recovered", "Lost", "Net", "Δ NDCG@5 (pp)", "95% interval (pp)"], "th");
+    for (const g of groups.filter(g => title(g) === contrast.value)) {
+      row(table, [g.slice, g.queries, g.misses, g.recovered, g.lost, g.net, signed(Number(g.delta)),
+        "[" + signed(Number(g.low)) + ", " + signed(Number(g.high)) + "]"]);
+    }
+  };
+  contrast.onchange();
+  const select = $("query-id");
+  select.replaceChildren();
+  for (const outcome of ["recovered", "lost"]) {
+    const group = document.createElement("optgroup");
+    group.label = outcome === "recovered" ? "Recovered" : "Lost";
+    for (const c of cases.filter(c => c.outcome === outcome)) {
+      const option = make("option", c.query_id + " · " + c.outcome);
+      option.value = c.query_id;
+      group.append(option);
+    }
+    select.append(group);
+  }
+  select.onchange = () => {
+    const c = cases.find(c => c.query_id === select.value);
+    const table = $("query-table");
+    table.replaceChildren();
+    $("case-description").textContent = c
+      ? "Query " + c.query_id + " · " + signed(Number(c.delta_ndcg)) + " pp NDCG@5 · " + cases.length + " coverage changes"
+      : "No changes in coverage";
+    if (!c) return;
+    row(table, ["Strategy", "Relevant document IDs and ranks"], "th");
+    for (const key of ["bm25", "hybrid-k10", "vector", "hybrid", "rerank"]) row(table, [name(key), c[key] || "None"]);
+  };
+  select.onchange();
+}
 function show(id) {
   for (const button of $("collections").children) button.setAttribute("aria-pressed", button.dataset.id === id);
   const rows = study.scores.filter(r => r.study === id);
@@ -332,6 +410,7 @@ function show(id) {
     intervals(study.paired.filter(r => r.study === id));
   };
   $("metric").onchange();
+  diagnostics(id);
   examples(study.examples[id]);
 }
 for (const [id,title] of Object.entries(titles)) {
