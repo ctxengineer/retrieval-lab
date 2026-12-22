@@ -7,7 +7,7 @@ from statistics import fmean
 from tarfile import TarFile
 
 import typer
-from diagnostics import trial
+from diagnostics import depths, trial
 from pydantic import BaseModel, Field
 from study import Row, write_csv
 
@@ -107,9 +107,11 @@ def summarize(
     }
 
 
-def evaluate(directory: Path) -> None:
+def evaluate(directory: Path, include_depths: bool = False) -> None:
     """Replay SciFact test rankings from DIRECTORY using SciFact development rationales."""
     docs, rankings = trial(directory, "strategy-comparison")
+    if include_depths:
+        rankings.update(depths(directory, "strategy-comparison", rankings))
     baseline = rankings["hybrid-k10"]
     labels = judgments(docs, baseline)
     evaluator = sdk.ContextEvaluator(docs, baseline.config)

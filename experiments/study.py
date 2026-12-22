@@ -58,12 +58,14 @@ def read_trial(path: Path, study: str) -> list[Result]:
 
 
 @app.command()
-def run(directory: Path, resume: bool = False) -> None:
+def run(directory: Path, resume: bool = False, include_depths: bool = False) -> None:
     """Run training sweeps once and repeat each complete test collection three times."""
     directory.mkdir(parents=True, exist_ok=True)
     jobs = [(name, 1) for name in SWEEPS]
     jobs.extend((name, trial) for trial in range(1, TRIALS + 1) for name in TESTS)
     jobs.extend((name, trial) for trial in range(1, TRIALS + 1) for name in FUSION.values())
+    if include_depths:
+        jobs.extend([("scifact-depth", 1), ("nfcorpus-depth", 1)])
     if not resume and any(archive(directory, *job).exists() for job in jobs):
         raise typer.BadParameter("Study results already exist. Use --resume or a fresh directory.")
     for name, trial in jobs:
