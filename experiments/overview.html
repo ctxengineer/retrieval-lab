@@ -81,6 +81,13 @@ tr:hover { background:#f5faf9 }
 #coverage { background:var(--wash); border-color:#bfdfd7; padding:16px 23px }
 #coverage p { color:#214b4a; margin-top:4px }
 #coverage a { white-space:nowrap }
+#coverage .bar { padding:0 }
+.distribution { display:flex; width:145px; height:10px; border-radius:3px; overflow:hidden }
+.delivered { background:#007569 }
+.clipped { background:#db9330 }
+.partial { background:#b75c43 }
+.missing { background:#a6bac2 }
+.key-dot { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px }
 #query-table td:last-child { white-space:normal; overflow-wrap:anywhere }
 #query-table th:first-child { width:28% }
 #selection { background:#f8fafb; border-top:1px solid var(--line) }
@@ -153,7 +160,7 @@ footer { padding:23px 0 35px }
   </section>
   <section>
     <div id="coverage" hidden>
-      <div class="bar" style="padding:0"><h2 id="tradeoff"></h2><a href="#slices">Inspect gains and losses ↓</a></div>
+      <div class="bar"><h2 id="tradeoff"></h2><a href="#slices">Inspect gains and losses ↓</a></div>
       <p id="coverage-note"></p>
     </div>
     <div class="bar"><div><h2 id="title"></h2><p id="context"></p></div><small id="ceiling"></small></div>
@@ -166,6 +173,25 @@ footer { padding:23px 0 35px }
     </div>
     <div class="scroll"><table id="intervals"></table></div>
     <p class="foot">Intervals crossing zero are shown in gray. Each comparison uses 2,000 resamples of the same queries, without adjustment for multiple comparisons.</p>
+  </section>
+  <section id="depths" hidden>
+    <div class="bar"><div><h2>How many candidates need reranking?</h2>
+      <p>RRF k=10 · One follow-up trial per depth, excluded from the three-trial budget comparison above.</p></div>
+      <a href="results/depths.csv" download>Depth sweep ↓</a>
+    </div>
+    <div class="scroll"><table id="depth-table"></table></div>
+    <p class="foot">Changes compare NDCG@5 against tuned fusion without reranking. Intervals resample paired queries. A smaller depth can exclude strong matches before the cross-encoder sees them.</p>
+  </section>
+  <section id="passages" hidden>
+    <div class="bar"><div><h2>Did the evidence reach the reader?</h2>
+      <p id="evidence-count"></p></div>
+      <select id="tokens" aria-label="Context token budget">
+        <option value="256">256 tokens</option><option value="512" selected>512 tokens</option>
+        <option value="1024">1,024 tokens</option><option value="full">Full passages</option>
+      </select>
+    </div>
+    <div class="scroll"><table id="context-table"></table></div>
+    <p class="foot">A passage must contain every sentence in at least one annotated rationale. Precision counts the share of delivered passages that qualify. Recall counts the share of evidence documents with a qualifying passage. Both average over claims. Unannotated claims are excluded. <a href="results/context.csv" download>Evidence scores ↓</a></p>
   </section>
   <section id="slices" hidden>
     <div class="bar">
@@ -185,7 +211,7 @@ footer { padding:23px 0 35px }
     <div class="bar"><div><h2>Query examples</h2><p>Largest observed Recall@5 gains and losses for fusion and reranking. Search by ID in the rankings report.</p></div></div>
     <div id="cases"></div>
   </section>
-  <footer><span>Test settings · 256 words · 50 candidates per source · Reranking uses the top 30 from RRF k=60</span>
+  <footer><span>Main study · 256 words · 50 candidates per source · Reranking uses the top 30 from RRF k=60</span>
     <a href="results/manifest.json">Run metadata ↗</a></footer>
 </main>
 <script type="application/json" id="data">{{STUDY}}</script>
@@ -338,6 +364,49 @@ function examples(cases) {
     $("cases").append(card);
   }
 }
+function depthSweep(id) {
+  const rows = (study.depths || []).filter(r => r.study === id);
+  $("depths").hidden = !rows.length;
+  if (!rows.length) return;
+  const table = $("depth-table");
+  table.replaceChildren();
+  row(table, ["Candidates", "Recall@5", "NDCG@5", "Change (pp)", "95% interval (pp)", "P95 ms"], "th");
+  for (const r of rows) {
+    row(table, [r.depth, Number(r.recall).toFixed(4), Number(r.ndcg).toFixed(4), signed(Number(r.vs_hybrid)),
+      "[" + signed(Number(r.vs_hybrid_low)) + ", " + signed(Number(r.vs_hybrid_high)) + "]", Number(r.p95_ms).toFixed(1)]);
+  }
+}
+function passages(id) {
+  $("passages").hidden = id !== "strategy-comparison" || !study.context?.length;
+  if ($("passages").hidden) return;
+  const tokens = $("tokens");
+  tokens.onchange = () => {
+    const rows = study.context.filter(r => r.budget === tokens.value);
+    $("evidence-count").textContent = rows[0].queries + " SciFact claims with sentence labels · Top five passages in rank order · MiniLM WordPiece tokens";
+    const table = $("context-table");
+    table.replaceChildren();
+    const parts = [["covered", "Covered", "delivered"], ["budget_loss", "Clipped", "clipped"],
+      ["incomplete_chunk", "Wrong chunk", "partial"], ["document_miss", "No evidence doc", "missing"]];
+    const labels = parts.map(([,title,cls]) => {
+      const span = make("span", title);
+      span.prepend(make("i", null, "key-dot " + cls));
+      return span;
+    });
+    row(table, ["Setting", "Outcomes", ...labels, "Precision", "Recall"], "th");
+    for (const r of rows) {
+      const bar = make("div", null, "distribution");
+      bar.setAttribute("aria-hidden", "true");
+      for (const [key,,cls] of parts) {
+        const part = make("div", null, cls);
+        part.style.width = (100 * Number(r[key]) / Number(r.queries)) + "%";
+        bar.append(part);
+      }
+      const setting = r.setting.startsWith("k10-top") ? "Hybrid k=10 + top " + r.setting.slice(7) : name(r.setting);
+      row(table, [setting, bar, ...parts.map(([key]) => r[key]), Number(r.context_precision).toFixed(3), Number(r.context_recall).toFixed(3)]);
+    }
+  };
+  tokens.onchange();
+}
 function diagnostics(id) {
   const groups = (study.slices || []).filter(g => g.study === id);
   const cases = (study.cases || []).filter(c => c.study === id);
@@ -410,6 +479,8 @@ function show(id) {
     intervals(study.paired.filter(r => r.study === id));
   };
   $("metric").onchange();
+  depthSweep(id);
+  passages(id);
   diagnostics(id);
   examples(study.examples[id]);
 }

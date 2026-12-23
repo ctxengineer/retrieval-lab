@@ -429,8 +429,7 @@ def analyze(directory: Path) -> None:
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     data: dict[str, object] = {"scores": scores, "paired": differences, "examples": cases}
-    if (output / "slices.csv").exists() and (output / "cases.csv").exists():
-        data.update(diagnostics(output))
+    data.update(diagnostics(output))
     render(directory / "index.html", data)
     typer.echo(f"Saved {directory / 'index.html'} and {output}")
 
@@ -441,12 +440,16 @@ def render(path: Path, data: dict[str, object]) -> None:
     path.write_text(template.replace("{{STUDY}}", payload), encoding="utf-8", newline="\n")
 
 
+SUPPLEMENTS = ("slices", "cases", "depths", "context")
+
+
 def diagnostics(directory: Path) -> dict[str, list[dict[str, str]]]:
     return {
         name: list(
             csv.DictReader((directory / f"{name}.csv").read_text(encoding="utf-8").splitlines())
         )
-        for name in ("slices", "cases")
+        for name in SUPPLEMENTS
+        if (directory / f"{name}.csv").is_file()
     }
 
 
@@ -460,8 +463,11 @@ def demo(output: Path) -> None:
             "paired.csv",
             "timings.csv",
             "manifest.json",
-            "slices.csv",
-            "cases.csv",
+            *(
+                f"{name}.csv"
+                for name in SUPPLEMENTS
+                if (ROOT / "results" / f"{name}.csv").is_file()
+            ),
         )
     }
 
