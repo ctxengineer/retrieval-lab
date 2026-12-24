@@ -12,6 +12,7 @@ from statistics import median
 import typer
 
 from retrieval_lab import sdk
+from retrieval_lab.evaluation import fingerprint
 from retrieval_lab.experiments import load_experiment
 from retrieval_lab.exports import Result
 from retrieval_lab.models import Comparison, QueryResult, Report, RunInfo
@@ -126,10 +127,11 @@ def quality(study: str, directory: Path, replay: bool = False) -> None:
         raise typer.BadParameter(f"Choose one of {TESTS}")
     directory.mkdir(parents=True, exist_ok=True)
     if not replay:
-        for name in (study, FUSION[study]):
+        names = (study, FUSION[study])
+        if any(archive(directory, name).exists() for name in names):
+            raise typer.BadParameter("Use a fresh directory or --replay")
+        for name in names:
             path = archive(directory, name)
-            if path.exists():
-                raise typer.BadParameter("Use a fresh directory or --replay")
             results = sdk.run(ROOT / f"{name}.yaml")
             path.write_text(sdk.export(results, "json"), encoding="utf-8")
 
@@ -155,6 +157,7 @@ def quality(study: str, directory: Path, replay: bool = False) -> None:
         if (
             report.dataset_sha256 != inputs["dataset_sha256"]
             or report.corpus_sha256 != inputs["corpus_sha256"]
+            or fingerprint([q.question for q in report.queries]) != report.dataset_sha256
             or len({q.question.id for q in report.queries}) != len(report.queries)
             or len(report.queries) != int(ref["queries"])
             or report.config.top_k != int(ref["top_k"])
