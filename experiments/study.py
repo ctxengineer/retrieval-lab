@@ -466,11 +466,7 @@ def demo(output: Path) -> None:
             "paired.csv",
             "timings.csv",
             "manifest.json",
-            *(
-                f"{name}.csv"
-                for name in SUPPLEMENTS
-                if (ROOT / "results" / f"{name}.csv").is_file()
-            ),
+            *(f"{name}.csv" for name in SUPPLEMENTS),
         )
     }
 
