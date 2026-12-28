@@ -208,6 +208,21 @@ def test_offline_report_exports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     cli(*report, "--format", "html", "-o", "run.json", exit_code=2)
 
 
+def test_new_experiment() -> None:
+    directory = Path("experiments/my-study")
+    cli("init", str(directory))
+    output = directory / "results/run.json"
+    cli("benchmark", str(directory), "--format", "json", "-o", str(output))
+    report = json.loads(output.read_bytes())
+    assert report["queries"][0]["hits"][0]["document_id"] == "controller"
+    config = directory / "config.yaml"
+    cli("benchmark", str(directory), "--config", str(config), exit_code=2)
+    cli("benchmark", str(directory), "--top-k", "2", exit_code=2)
+    config.write_text("custom configuration")
+    cli("init", str(directory), exit_code=1)
+    assert config.read_text() == "custom configuration"
+
+
 def test_yaml_sweep_and_paired_comparison(tmp_path: Path) -> None:
     (tmp_path / "manual.md").write_text("# Alpha\n\nOne two. Three four.\n\n# Beta\n\nAlarm.")
     (tmp_path / "queries.jsonl").write_text(

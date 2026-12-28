@@ -19,6 +19,19 @@ from retrieval_lab.models import Comparison, QueryResult, Report, RunInfo
 from retrieval_lab.regression import DEFAULT_THRESHOLDS
 
 ROOT = Path(__file__).resolve().parent
+EXPERIMENTS = ROOT.parent / "experiments"
+# Preserve the study IDs used by published archives and score tables.
+CONFIGS = {
+    "chunking-sweep": EXPERIMENTS / "chunking/config.yaml",
+    "strategy-comparison": EXPERIMENTS / "scifact/config.yaml",
+    "nfcorpus": EXPERIMENTS / "nfcorpus/config.yaml",
+    "hybrid-tuning": EXPERIMENTS / "hybrid-tuning/config.yaml",
+    "reranking-depth": EXPERIMENTS / "reranking-depth/config.yaml",
+    "scifact-depth": EXPERIMENTS / "scifact/depth.yaml",
+    "scifact-fusion": EXPERIMENTS / "scifact/fusion.yaml",
+    "nfcorpus-depth": EXPERIMENTS / "nfcorpus/depth.yaml",
+    "nfcorpus-fusion": EXPERIMENTS / "nfcorpus/fusion.yaml",
+}
 SWEEPS = ("chunking-sweep", "hybrid-tuning", "reranking-depth")
 TESTS = ("strategy-comparison", "nfcorpus")
 FUSION = {"strategy-comparison": "scifact-fusion", "nfcorpus": "nfcorpus-fusion"}
@@ -42,7 +55,7 @@ def reports(result: Result) -> list[Report]:
 
 
 def read_trial(path: Path, study: str) -> list[Result]:
-    experiment = load_experiment(ROOT / f"{study}.yaml")
+    experiment = load_experiment(CONFIGS[study])
     results = sdk.load(path)
     for result, config in zip(results, experiment.configurations(), strict=True):
         rows = reports(result)
@@ -54,7 +67,7 @@ def read_trial(path: Path, study: str) -> list[Result]:
             or any(row.config != config for row in rows)
             or (experiment.query_limit and len(rows[0].queries) != experiment.query_limit)
         ):
-            raise ValueError(f"{path} does not match {study}.yaml")
+            raise ValueError(f"{path} does not match {CONFIGS[study]}")
     return results
 
 
@@ -82,7 +95,7 @@ def run(directory: Path, resume: bool = False, include_depths: bool = False) -> 
                 "retrieval-lab",
                 "benchmark",
                 "--config",
-                str(ROOT / f"{name}.yaml"),
+                str(CONFIGS[name]),
                 "--format",
                 "json",
                 "--output",
@@ -132,7 +145,7 @@ def quality(study: str, directory: Path, replay: bool = False) -> None:
             raise typer.BadParameter("Use a fresh directory or --replay")
         for name in names:
             path = archive(directory, name)
-            results = sdk.run(ROOT / f"{name}.yaml")
+            results = sdk.run(CONFIGS[name])
             path.write_text(sdk.export(results, "json"), encoding="utf-8")
 
     reference = ROOT / "results"
@@ -346,7 +359,7 @@ def load_round(
                 "run_ids": [r.run.id for r in loaded if r.run],
                 "dataset_sha256": first.dataset_sha256,
                 "corpus_sha256": first.corpus_sha256,
-                "experiment": name + ".yaml",
+                "experiment": str(CONFIGS[name].relative_to(ROOT.parent)),
                 "dataset": run.dataset if run else None,
                 "query_limit": run.query_limit if run else None,
                 "sampling_seed": run.sampling_seed if run else None,
@@ -477,7 +490,7 @@ def demo(output: Path) -> None:
             for row in csv.DictReader(files[name].splitlines())
         ]
 
-    example = sdk.load(ROOT / "ci-baseline.json")
+    example = sdk.load(EXPERIMENTS / "technical-support/baseline.json")
     render(
         output,
         {

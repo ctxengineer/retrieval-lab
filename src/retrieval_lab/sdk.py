@@ -6,7 +6,7 @@ item represents one configuration, which can contain multiple strategies.
     from pathlib import Path
     from retrieval_lab import sdk
 
-    runs = sdk.run("experiments/chunking.yaml")
+    runs = sdk.run("experiments/technical-support/chunking.yaml")
     changes = sdk.compare(runs[0], runs[1])
     Path("report.html").write_text(sdk.export(runs), encoding="utf-8")
 

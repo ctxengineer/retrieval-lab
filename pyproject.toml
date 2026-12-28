@@ -54,14 +54,15 @@ source-include = [
     "docs/*.md",
     "docs/index.html",
     "docs/preview.png",
-    "experiments/technical-support/**/*.md",
-    "experiments/technical-support/*.jsonl",
-    "experiments/*.yaml",
-    "experiments/*.py",
-    "experiments/overview.html",
-    "experiments/ci-baseline.json",
-    "experiments/results/*.csv",
-    "experiments/results/manifest.json",
+    "experiments/*/*.yaml",
+    "experiments/technical-support/documents/**/*.md",
+    "experiments/technical-support/questions.jsonl",
+    "experiments/technical-support/baseline.json",
+    "experiments/*/results/.gitkeep",
+    "research/*.py",
+    "research/overview.html",
+    "research/results/*.csv",
+    "research/results/manifest.json",
     "tests/*.py",
     "typings/**/*.pyi",
     "compose.yaml",
@@ -80,7 +81,7 @@ target-version = "py313"
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.pyright]
-include = ["src", "tests", "typings", "experiments"]
+include = ["src", "tests", "typings", "research"]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
 

@@ -37,7 +37,7 @@ jobs:
         run: |
           set -eo pipefail
           mkdir -p "$RUNNER_TEMP/quality"
-          uv run --locked python experiments/study.py quality \
+          uv run --locked python research/study.py quality \
             "${{ matrix.study }}" "$RUNNER_TEMP/quality" \
             | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/quality/check.md"
       - name: Save score changes

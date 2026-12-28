@@ -29,7 +29,7 @@ jobs:
         run: docker compose up --detach --wait db
       - run: uv run --locked pytest
       - name: Exercise exact and approximate pgvector plans
-        run: uv run --locked python experiments/ann.py "$RUNNER_TEMP/ann.csv" --rows 2000 --queries 12
+        run: uv run --locked python research/ann.py "$RUNNER_TEMP/ann.csv" --rows 2000 --queries 12
       - run: uv build --out-dir "$RUNNER_TEMP/packages"
       - name: Check retrieval quality
         id: regression
@@ -39,14 +39,18 @@ jobs:
           set -eo pipefail
           dir="$RUNNER_TEMP/retrieval"
           mkdir -p "$dir"
-          baseline=experiments/ci-baseline.json
-          # Prefer the PR target's approved scores, including when the PR updates the baseline.
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git cat-file -e "HEAD^1:$baseline" 2>/dev/null; then
-            git show "HEAD^1:$baseline" > "$dir/baseline.json"
-          else
-            cp "$baseline" "$dir/baseline.json"
+          baseline=experiments/technical-support/baseline.json
+          # Compare against the target branch, including before the baseline moved.
+          cp "$baseline" "$dir/baseline.json"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            for path in "$baseline" experiments/ci-baseline.json; do
+              if git cat-file -e "HEAD^1:$path" 2>/dev/null; then
+                git show "HEAD^1:$path" > "$dir/baseline.json"
+                break
+              fi
+            done
           fi
-          uv run --locked retrieval-lab benchmark --config experiments/ci.yaml \
+          uv run --locked retrieval-lab benchmark experiments/technical-support \
             --format json -o "$dir/candidate.json"
           uv run --locked retrieval-lab check \
             --baseline "$dir/baseline.json" --candidate "$dir/candidate.json" \
@@ -66,8 +70,8 @@ jobs:
         run: |
           packages="$RUNNER_TEMP/packages"
           uv pip install --python .venv/bin/python --no-deps --reinstall-package retrieval-lab "$packages"/*.whl
-          .venv/bin/retrieval-lab report --run experiments/ci-baseline.json --format html -o "$RUNNER_TEMP/example.html"
-          .venv/bin/python experiments/study.py demo "$packages/retrieval-lab-demo.html"
+          .venv/bin/retrieval-lab report --run experiments/technical-support/baseline.json --format html -o "$RUNNER_TEMP/example.html"
+          .venv/bin/python research/study.py demo "$packages/retrieval-lab-demo.html"
           cmp docs/index.html "$packages/retrieval-lab-demo.html"
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$(uv version --short)" ]]; then
             echo "The tag must match v plus the package version." >&2

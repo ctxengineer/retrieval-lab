@@ -11,7 +11,7 @@ from pydantic import TypeAdapter
 from sqlalchemy.exc import SQLAlchemyError
 
 from retrieval_lab import beir, reporting, sdk, storage
-from retrieval_lab.experiments import Experiment, load_experiment, run_experiment
+from retrieval_lab.experiments import Experiment, init_experiment, load_experiment, run_experiment
 from retrieval_lab.exports import ExportFormat, Result, check_html
 from retrieval_lab.ingestion import read_documents
 from retrieval_lab.models import (
@@ -86,9 +86,21 @@ def ingest(
     typer.echo(f"Ingested {len(documents)} documents.")
 
 
+@app.command()
+def init(directory: Path) -> None:
+    """Create a new experiment with sample documents and labeled questions."""
+    with _handle_errors():
+        init_experiment(directory)
+    typer.echo(f"Created {directory / 'config.yaml'}")
+
+
 @app.command("benchmark")
 def run_benchmark(
     ctx: typer.Context,
+    directory: Annotated[
+        Path | None,
+        typer.Argument(exists=True, file_okay=False, help="Experiment containing config.yaml."),
+    ] = None,
     config: Annotated[
         Path | None,
         typer.Option(
@@ -135,21 +147,25 @@ def run_benchmark(
 ) -> None:
     """Compare retrieval strategies on the same documents and labeled questions."""
     try:
+        if directory is not None:
+            if config is not None:
+                raise typer.BadParameter("Choose an experiment directory or --config.")
+            config = directory / "config.yaml"
         if config:
             for key in ctx.params:
                 source = ctx.get_parameter_source(key)
                 if (
-                    key not in {"config", "output_format", "output", "title"}
+                    key not in {"directory", "config", "output_format", "output", "title"}
                     and source
                     and source.name == "COMMANDLINE"
                 ):
                     raise typer.BadParameter(
-                        "Use --config only with --format, --output or --title."
+                        "Only --format, --output and --title can accompany an experiment."
                     )
             experiment = load_experiment(config)
         else:
             if not dataset:
-                raise typer.BadParameter("Specify --dataset or --config.")
+                raise typer.BadParameter("Specify an experiment directory, --dataset or --config.")
             experiment = Experiment.model_validate(
                 {
                     "name": name,

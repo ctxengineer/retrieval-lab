@@ -62,6 +62,26 @@ class Experiment(BenchmarkConfig):
         return configs
 
 
+def init_experiment(directory: Path) -> None:
+    """Create a runnable BM25 experiment without modifying existing directories."""
+    directory.mkdir(parents=True)
+    documents = directory / "documents"
+    documents.mkdir()
+    (directory / "results").mkdir()
+    (documents / "controller.md").write_text(
+        "Error E104 means the controller lost contact with its sensor.\n", encoding="utf-8"
+    )
+    (directory / "questions.jsonl").write_text(
+        '{"id":"q1","query":"E104","relevance":{"controller":1}}\n', encoding="utf-8"
+    )
+    config = Experiment(
+        name=directory.name, documents="documents", dataset="questions.jsonl", strategies=["bm25"]
+    )
+    (directory / "config.yaml").write_text(
+        yaml.safe_dump(config.model_dump(exclude_unset=True), sort_keys=False), encoding="utf-8"
+    )
+
+
 def load_experiment(path: Path) -> Experiment:
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
