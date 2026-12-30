@@ -168,7 +168,15 @@ class Performance(Latency):
     stages: dict[str, Latency] = Field(default_factory=dict)
 
 
+class StageRank(BaseModel):
+    status: Literal["ranked", "outside_pool", "outside_cutoff"]
+    depth: int
+    rank: int | None = None
+    score: float | None = None
+
+
 class QueryResult(BaseModel):
+    relevant_stages: dict[str, dict[str, StageRank]] | None = None
     question: Question
     hits: list[SearchResult]
     metrics: Metrics

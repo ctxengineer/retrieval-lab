@@ -84,6 +84,9 @@ def test_benchmark_workflow() -> None:
     inspected = json.loads(cli("inspect", "--query", "q5", "--format", "json").stdout)
     assert inspected["hybrid"]["hits"][0]["score"] == pytest.approx(1 / 11)
     assert inspected["rerank"] == rerank["queries"][-1]
+    path = inspected["rerank"]["relevant_stages"]["controllers/faults"]
+    assert path["bm25"]["status"] == "outside_pool" and path["vector"]["rank"] == 1
+    assert path["fusion"]["rank"] == path["rerank"]["rank"] == path["final"]["rank"] == 1
     assert set(inspected["rerank"]["stage_ms"]) == {"bm25", "vector", "fusion", "rerank"}
     assert [hit["hybrid_rank"] for hit in inspected["rerank"]["hits"]] == [1, 3]
 
@@ -347,6 +350,7 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     cli("init", directory)
     ready = json.loads(cli("run", directory, "--preflight", "--json").stdout)
     assert ready["ready"] and set(ready["checks"]) == {"postgresql", "inputs"}
+    assert ready["checks"]["inputs"]["workload"]["timed_searches"] == 1
     public = json.loads(cli("run", "scifact", "--preflight", "--json").stdout)
     assert public["checks"]["scifact"]["status"] == "download"
     assert not Path(".retrieval-lab/scifact.zip").exists()
@@ -359,6 +363,7 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         catch_exceptions=False,
     )
     assert response.exit_code == 0, response.output
+    assert "bm25 queries 1/1" in response.stderr and "configuration 1/1" in response.stderr
     first = json.loads(response.stdout)
     assert first["runs"][0]["metrics"]["bm25"]["ndcg"] == 1.0
     source = Path(first["artifact"])
@@ -449,3 +454,39 @@ def test_published_experiments_and_discovery(monkeypatch: pytest.MonkeyPatch) ->
         json.loads(cli("inspect", "@a8417ea1", "--misses", "--json").stdout)["items"][0]["query"]
         == "q5"
     )
+
+
+def test_literal_dataset_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "experiments/titles"
+    root.mkdir(parents=True)
+    cli("init", str(root), "--jsonl")
+    corpus, queries = root / "documents.jsonl", root / "questions.jsonl"
+    record = {"id": "php", "text": "<?php display <script> & symbols"}
+    query = {"id": "q", "query": "php", "relevance": {"php": 1}}
+    assert {"id", "text"} == set(json.loads(cli("schema", "document").stdout)["required"])
+    assert "relevance" in json.loads(cli("schema", "question").stdout)["required"]
+    corpus.write_text(json.dumps(record) + '\n{"id":"p","text":"???"}\nbad JSON\n')
+    queries.write_text(json.dumps(query) + '\n{"id":"x","query":"q","relevance":{"other":1}}')
+    errors = json.loads(cli("validate", str(root), "--limit", "2", "--json", exit_code=1).stdout)
+    assert errors["total"] == 3 and errors["has_more"] and len(errors["errors"]) == 2
+    assert [e["line"] for e in errors["errors"]] == [2, 3]
+    check = json.loads(cli("run", str(root), "--preflight", "--json", exit_code=1).stdout)
+    assert check["checks"]["inputs"]["validation"]["total"] == 3
+    assert not list((root / "results").iterdir())
+    corpus.write_text(json.dumps(record))
+    queries.write_text(json.dumps(query))
+    with monkeypatch.context() as patch:
+        patch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
+        assert json.loads(cli("validate", str(root), "--json").stdout)["valid"]
+    source = {"preparation": "prepare.py", "sources": {"sample": "1" * 64}}
+    (root / "provenance.json").write_text(json.dumps(source))
+    run = json.loads(cli("run", str(root), "--json").stdout)
+    manifest = json.loads(cli("get", "manifest", run["ref"], "--json").stdout)
+    assert manifest["provenance"] == source and manifest["kind"] == "jsonl"
+    assert run["fingerprints"]["corpus_sha256"] == manifest["corpus_sha256"]
+    assert set(manifest["raw_sha256"]) == {"questions", "documents"}
+    corpus.write_text(json.dumps(record) + "\n")
+    assert "inputs changed" in cli("replay", run["ref"], "--json", exit_code=1).stderr
+    assert run["runs"][0]["metrics"]["bm25"]["recall"] == 1
+    cli("ingest", str(corpus))
+    cli("run", str(queries), "--preflight")

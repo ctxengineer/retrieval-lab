@@ -7,8 +7,9 @@ from uuid import uuid4
 
 from retrieval_lab import artifact_store, indexing
 from retrieval_lab.artifacts import Artifact, IndexArtifact, Metadata, Result, procedure_id, reports
-from retrieval_lab.experiments import Procedure, environment_info, run_experiment
+from retrieval_lab.experiments import Procedure, environment_info, prepare_inputs, run_prepared
 from retrieval_lab.models import Report
+from retrieval_lab.progress import Progress, silent
 
 THREAD_VARIABLES = (
     "OMP_NUM_THREADS",
@@ -42,11 +43,17 @@ def execute(
     *,
     parent: Artifact | None = None,
     parent_configuration: int | None = None,
+    progress: Progress = silent,
 ) -> Artifact:
     """Persist one execution. Relative local inputs are relative to the experiment directory."""
     configs = procedure.configurations()
     expected = expected_report(procedure, parent, parent_configuration)
-    runs = run_experiment(procedure, configs, root=experiment, expected=expected)
+    progress("validating inputs", 0, 0)
+    inputs = prepare_inputs(
+        procedure, experiment, expected, previous=parent.metadata.manifest if parent else None
+    )
+    runs = run_prepared(procedure, configs, inputs, progress)
+    progress("saving artifact", 0, 0)
     first = runs[0].run
     if first is None or first.environment is None:
         raise ValueError("Missing execution metadata")
@@ -60,6 +67,7 @@ def execute(
         result=Result(runs=runs),
         metadata=Metadata(
             created_at=first.created_at,
+            manifest=inputs.manifest,
             environment=first.environment,
             threads={k: os.environ[k] for k in THREAD_VARIABLES if k in os.environ},
         ),

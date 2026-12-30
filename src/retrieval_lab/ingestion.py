@@ -1,14 +1,15 @@
 """Read Markdown and labeled JSONL, with deterministic IDs and token boundaries."""
 
 from collections.abc import Iterator
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from retrieval_lab.chunking import WORD
-from retrieval_lab.models import Document, Question
+from retrieval_lab.models import Document, NonBlank, Question
 
 _MARKDOWN = MarkdownIt("commonmark").enable("table")
 
@@ -38,6 +39,9 @@ def _markdown_sections(source: str) -> Iterator[str]:
             blocks.clear()
         elif token.type == "inline":
             blocks.append(_inline_text(token.children or []))
+        elif token.type == "html_block" and token.content.lstrip().startswith("<?"):
+            # A title such as "<?php ... " is parsed as a processing instruction.
+            blocks.append(token.content)
         elif token.type in {"fence", "code_block"}:
             blocks.append(token.content)
     yield "\n".join(blocks)
@@ -76,7 +80,7 @@ def _read_sections(path: Path) -> Iterator[str]:
         raise ValueError(f"{path}: expected UTF-8 Markdown") from exc
 
 
-def _document_paths(directory: Path) -> Iterator[Path]:
+def document_paths(directory: Path) -> Iterator[Path]:
     def fail_on_unreadable_folder(error: OSError) -> None:
         # Never silently replace a workspace with a partially read collection.
         raise error
@@ -91,47 +95,239 @@ def _document_paths(directory: Path) -> Iterator[Path]:
                 yield path
 
 
-def read_documents(directory: Path) -> list[Document]:
-    """Validate the entire collection before replacing a previous ingestion."""
+class DocumentRecord(BaseModel):
+    """One JSONL line. Text is literal, including code, tags and punctuation."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    id: NonBlank = Field(description="Unique string matched by questions' relevance keys.")
+    text: NonBlank = Field(description="Searchable text, without Markdown or HTML parsing.")
+
+
+@dataclass(frozen=True)
+class InputIssue:
+    path: str
+    line: int | None
+    code: str
+    message: str
+    action: str
+
+    def __str__(self) -> str:
+        location = self.path if self.line is None else f"{self.path}:{self.line}"
+        return f"{location}: {self.message}. {self.action}"
+
+
+@dataclass
+class Issues:
+    limit: int = 10
+    total: int = 0
+    errors: list[InputIssue] = field(default_factory=list[InputIssue])
+
+    def add(self, path: Path, line: int | None, code: str, message: str, action: str) -> None:
+        self.total += 1
+        if len(self.errors) < self.limit:
+            self.errors.append(InputIssue(str(path), line, code, message, action))
+
+    def payload(self) -> dict[str, object]:
+        return {
+            "total": self.total,
+            "returned": len(self.errors),
+            "limit": self.limit,
+            "has_more": self.total > len(self.errors),
+            "errors": [asdict(e) for e in self.errors],
+        }
+
+    def require_valid(self) -> None:
+        if self.total:
+            raise InvalidDataset(self)
+
+
+class InvalidDataset(ValueError):
+    def __init__(self, issues: Issues) -> None:
+        self.issues = issues
+        super().__init__(f"{issues.total} input error(s)\n" + "\n".join(map(str, issues.errors)))
+
+
+def _records[T: (DocumentRecord, Question)](
+    path: Path, model: type[T], issues: Issues
+) -> Iterator[tuple[int, T]]:
+    kind = "document" if model is DocumentRecord else "question"
+    try:
+        with path.open("rb") as stream:
+            for line, raw in enumerate(stream, 1):
+                if not raw.strip():
+                    continue
+                try:
+                    yield line, model.model_validate_json(raw)
+                except ValidationError as exc:
+                    for error in exc.errors(include_input=False, include_url=False):
+                        key = ".".join(map(str, error["loc"])) or "JSON"
+                        issues.add(
+                            path,
+                            line,
+                            "invalid_record",
+                            f"{key}: {error['msg']}",
+                            f"Use retrieval-lab schema {kind}.",
+                        )
+    except OSError as exc:
+        issues.add(path, None, "unreadable", str(exc), f"Provide a readable {kind} JSONL file.")
+
+
+def _file_document(path: Path, directory: Path) -> Document:
+    doc_id = path.relative_to(directory).with_suffix("").as_posix()
+    sections = [section.strip() for section in _read_sections(path) if section.strip()]
+    starts: list[int] = []
+    offset = 0
+    for section in sections[:-1]:
+        offset += len(section) + 1
+        starts.append(offset)
+    if not sections:
+        raise ValueError("no searchable text")
+    return Document(id=doc_id, text="\n".join(sections), section_starts=starts)
+
+
+def _documents(source: Path, issues: Issues) -> Iterator[tuple[Path, int | None, Document]]:
+    if source.is_file() and source.suffix.lower() == ".jsonl":
+        for line, record in _records(source, DocumentRecord, issues):
+            yield source, line, Document(id=record.id, text=record.text)
+    elif source.is_dir():
+        try:
+            for path in sorted(document_paths(source)):
+                try:
+                    yield path, None, _file_document(path, source)
+                except (OSError, ValueError) as exc:
+                    issues.add(
+                        path,
+                        None,
+                        "invalid_document",
+                        str(exc),
+                        "Check encoding and markup or supply literal JSONL text.",
+                    )
+        except OSError as exc:
+            issues.add(source, None, "unreadable", str(exc), "Check directory permissions.")
+    else:
+        issues.add(
+            source,
+            None,
+            "missing_corpus",
+            "Missing or unsupported document source",
+            "Supply documents.jsonl or a directory of Markdown, HTML or PDF files.",
+        )
+
+
+def read_documents(source: Path, *, issues: Issues | None = None) -> list[Document]:
+    problems = issues or Issues()
+    before = problems.total
     documents: dict[str, Document] = {}
-    for path in sorted(_document_paths(directory)):
-        doc_id = path.relative_to(directory).with_suffix("").as_posix()
-        if doc_id in documents:
-            raise ValueError(f"Duplicate document ID: {doc_id}")
-        sections = [section.strip() for section in _read_sections(path) if section.strip()]
-        starts: list[int] = []
-        offset = 0
-        for section in sections[:-1]:
-            offset += len(section) + 1
-            starts.append(offset)
-        text = "\n".join(sections)
-        if not tokenize(text):
-            raise ValueError(f"{path}: no searchable text")
-        documents[doc_id] = Document(id=doc_id, text=text, section_starts=starts)
-    if not documents:
-        raise ValueError(f"No Markdown, HTML or PDF documents found in {directory}")
+    for path, line, doc in _documents(source, problems):
+        if doc.id in documents:
+            problems.add(
+                path,
+                line,
+                "duplicate_document",
+                f"Duplicate document ID: {doc.id}",
+                "Use a unique ID or relative filename without its extension.",
+            )
+        elif not WORD.search(doc.text):
+            problems.add(
+                path,
+                line,
+                "empty_document",
+                "no searchable text",
+                "Remove punctuation-only documents or use literal text in JSONL.",
+            )
+        else:
+            documents[doc.id] = doc
+    if not documents and problems.total == before:
+        problems.add(
+            source,
+            None,
+            "empty_corpus",
+            "No documents found",
+            "Add JSONL records or Markdown, HTML or PDF files.",
+        )
+    if issues is None:
+        problems.require_valid()
     return list(documents.values())
 
 
-def read_questions(path: Path, document_ids: set[str]) -> list[Question]:
+def read_questions(
+    path: Path, document_ids: set[str], *, issues: Issues | None = None
+) -> list[Question]:
+    problems = issues or Issues()
+    before = problems.total
     questions: dict[str, Question] = {}
-    with path.open(encoding="utf-8") as dataset:
-        for line_number, line in enumerate(dataset, start=1):
-            if not line.strip():
-                continue
-            location = f"{path}:{line_number}"
-            try:
-                question = Question.model_validate_json(line)
-            except ValidationError as exc:
-                error = exc.errors()[0]
-                field = ".".join(map(str, error["loc"])) or "JSON"
-                raise ValueError(f"{location}: {field}: {error['msg']}") from exc
-            if question.id in questions:
-                raise ValueError(f"{location}: duplicate question ID: {question.id}")
-            unknown = question.relevance.keys() - document_ids
-            if unknown:
-                raise ValueError(f"{location}: unknown document IDs: {', '.join(sorted(unknown))}")
+    for line, question in _records(path, Question, problems):
+        if question.id in questions:
+            problems.add(
+                path,
+                line,
+                "duplicate_question",
+                f"duplicate question ID: {question.id}",
+                "Give each question a unique ID.",
+            )
+            continue
+        unknown = question.relevance.keys() - document_ids
+        if unknown and document_ids:
+            problems.add(
+                path,
+                line,
+                "unknown_document",
+                f"unknown document IDs: {', '.join(sorted(unknown)[:10])}",
+                "Match relevance keys to document IDs, including any subdirectory.",
+            )
+        elif not WORD.search(question.query):
+            problems.add(
+                path,
+                line,
+                "empty_query",
+                "no searchable query text",
+                "Supply a query containing at least one word.",
+            )
+        else:
             questions[question.id] = question
-    if not questions:
-        raise ValueError(f"No questions found in {path}")
+    if not questions and problems.total == before:
+        problems.add(
+            path,
+            None,
+            "empty_questions",
+            "No questions found",
+            "Supply one labeled query per line. See retrieval-lab schema question.",
+        )
+    if issues is None:
+        problems.require_valid()
     return list(questions.values())
+
+
+@dataclass
+class Inputs:
+    documents: list[Document]
+    questions: list[Question]
+    issues: Issues
+
+
+def read_inputs(
+    questions: Path,
+    corpus: Path | list[Document],
+    *,
+    limit: int = 10,
+) -> Inputs:
+    """Collect issues from both sources before any indexing or database writes."""
+    issues = Issues(limit)
+    if isinstance(corpus, Path):
+        documents = read_documents(corpus, issues=issues)
+    else:
+        documents = corpus
+        if not documents:
+            issues.add(
+                questions,
+                None,
+                "empty_workspace",
+                "No documents",
+                "Run 'retrieval-lab ingest DIRECTORY' first or use --documents.",
+            )
+    rows = read_questions(questions, {d.id for d in documents}, issues=issues)
+    return Inputs(documents, rows, issues)
+
+
+def default_documents(root: Path) -> str:
+    return "documents.jsonl" if (root / "documents.jsonl").is_file() else "documents"

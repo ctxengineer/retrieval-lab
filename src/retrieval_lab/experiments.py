@@ -5,6 +5,7 @@ import os
 import platform
 import subprocess
 import sys
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from difflib import get_close_matches
 from importlib.metadata import version
@@ -18,8 +19,9 @@ from pydantic import ConfigDict, Field, model_validator
 from pydantic.config import JsonDict
 
 from retrieval_lab import beir, storage
-from retrieval_lab.evaluation import benchmark, fingerprint
-from retrieval_lab.ingestion import read_documents, read_questions
+from retrieval_lab.evaluation import benchmark
+from retrieval_lab.ingestion import DocumentRecord, read_inputs
+from retrieval_lab.manifest import DatasetManifest, manifest
 from retrieval_lab.models import (
     BenchmarkConfig,
     Comparison,
@@ -31,6 +33,7 @@ from retrieval_lab.models import (
     RunInfo,
     Strategy,
 )
+from retrieval_lab.progress import Progress, silent
 
 
 def _sweep_schema(schema: JsonDict) -> None:
@@ -95,15 +98,22 @@ class Procedure(BenchmarkConfig):
 Experiment = Procedure  # Original SDK spelling.
 
 
-def init_experiment(directory: Path) -> None:
-    """Create a runnable BM25 experiment without modifying existing directories."""
-    directory.mkdir(parents=True)
-    documents = directory / "documents"
-    documents.mkdir()
+def init_experiment(directory: Path, *, jsonl: bool = False) -> None:
+    """Initialize only a new or empty experiment directory."""
+    if directory.exists() and (not directory.is_dir() or any(directory.iterdir())):
+        raise ValueError(f"Choose a new or empty experiment directory. {directory} is in use.")
+    directory.mkdir(parents=True, exist_ok=True)
     (directory / "results").mkdir()
-    (documents / "controller.md").write_text(
-        "Error E104 means the controller lost contact with its sensor.\n", encoding="utf-8"
-    )
+    text = "Error E104 means the controller lost contact with its sensor."
+    if jsonl:
+        record = DocumentRecord(id="controller", text=text)
+        (directory / "documents.jsonl").write_text(
+            record.model_dump_json() + "\n", encoding="utf-8"
+        )
+    else:
+        documents = directory / "documents"
+        documents.mkdir()
+        (documents / "controller.md").write_text(text + "\n", encoding="utf-8")
     (directory / "questions.jsonl").write_text(
         '{"id":"q1","query":"E104","relevance":{"controller":1}}\n', encoding="utf-8"
     )
@@ -144,13 +154,40 @@ def _peak_rss_mib() -> float | None:
     return peak / (1024**2 if sys.platform == "darwin" else 1024)
 
 
-def select_questions(
+@dataclass(frozen=True)
+class Prepared:
+    documents: list[Document]
+    questions: list[Question]
+    manifest: DatasetManifest
+
+
+def prepare_inputs(
     experiment: Procedure,
-    documents: list[Document],
-    questions: list[Question],
-    expected: Report | None,
-) -> list[Question]:
-    """Apply the same deterministic sampling and replay checks during preflight and execution."""
+    root: Path,
+    expected: Report | None = None,
+    *,
+    cached_archive: Path | None = None,
+    workspace: list[Document] | None = None,
+    previous: DatasetManifest | None = None,
+) -> Prepared:
+    """Validate the same sample for preflight and execution."""
+    archive = None
+    if source := beir.resolve(experiment.dataset):
+        archive = cached_archive or beir.download(source[0])
+        documents, questions = beir.read_archive(archive, *source)
+    else:
+        corpus: Path | list[Document]
+        if experiment.documents:
+            corpus = (root / experiment.documents).resolve()
+        elif workspace is not None:
+            corpus = workspace
+        else:
+            with storage.workspace() as connection:
+                corpus = storage.load_documents(connection)
+        inputs = read_inputs((root / experiment.dataset).resolve(), corpus)
+        inputs.issues.require_valid()
+        documents, questions = inputs.documents, inputs.questions
+    available = len(questions)
     if experiment.query_limit is not None:
         if experiment.query_limit > len(questions):
             raise ValueError(f"query_limit exceeds the {len(questions)} available questions")
@@ -160,15 +197,39 @@ def select_questions(
             key=lambda q: hashlib.sha256(f"{experiment.seed}:{q.id}".encode()).digest(),
         )[: experiment.query_limit]
 
-    ordered = sorted(documents, key=lambda doc: doc.id) if expected else documents
+    data = manifest(
+        root,
+        experiment.dataset,
+        experiment.documents,
+        documents,
+        questions,
+        available=available,
+        archive=archive,
+    )
     if expected and (
-        fingerprint(ordered) != expected.corpus_sha256
-        or fingerprint(questions) != expected.dataset_sha256
+        data.corpus_sha256 != expected.corpus_sha256
+        or data.dataset_sha256 != expected.dataset_sha256
     ):
         raise ValueError(
             "Replay inputs changed. Start a new run for a different corpus or dataset."
         )
-    return questions
+    if previous and (
+        data.sections_sha256 != previous.sections_sha256 or data.raw_sha256 != previous.raw_sha256
+    ):
+        raise ValueError("Replay inputs changed. Check get manifest or start a new run.")
+    return Prepared(documents, questions, data)
+
+
+def workload(spec: Procedure, queries: int) -> dict[str, int]:
+    configs = spec.configurations()
+    return {
+        "configurations": len(configs),
+        "timed_searches": len(configs) * len(spec.strategies) * queries,
+        "warmup_searches": len(configs) * len(spec.strategies),
+        "max_rerank_pairs": (queries + 1) * sum(c.rerank_count for c in configs)
+        if "rerank" in spec.strategies
+        else 0,
+    }
 
 
 def run_experiment(
@@ -178,27 +239,27 @@ def run_experiment(
     root: Path = Path("."),
     expected: Report | None = None,
 ) -> list[Report | Comparison]:
-    if source := beir.resolve(experiment.dataset):
-        documents, questions = beir.load(*source)
-    else:
-        if experiment.documents:
-            documents = read_documents((root / experiment.documents).resolve())
-        else:
-            with storage.workspace() as connection:
-                documents = storage.load_documents(connection)
-        if not documents:
-            raise ValueError("No documents. Run 'retrieval-lab ingest DIRECTORY' first.")
-        questions = read_questions((root / experiment.dataset).resolve(), {d.id for d in documents})
+    return run_prepared(experiment, configs, prepare_inputs(experiment, root, expected))
 
-    questions = select_questions(experiment, documents, questions, expected)
+
+def run_prepared(
+    experiment: Procedure,
+    configs: list[BenchmarkConfig],
+    inputs: Prepared,
+    progress: Progress = silent,
+) -> list[Report | Comparison]:
+    documents, questions = inputs.documents, inputs.questions
     environment = environment_info()
     results: list[Report | Comparison] = []
     for number, config in enumerate(configs, 1):
+        progress("configuration", number, len(configs))
         # Separate transactions free the temporary chunk map and preserve completed runs.
         with storage.workspace() as connection:
             started = datetime.now(UTC)
             start, cpu = perf_counter(), process_time()
-            result = benchmark(connection, documents, questions, config, experiment.strategies)
+            result = benchmark(
+                connection, documents, questions, config, experiment.strategies, progress
+            )
             elapsed, cpu_s = perf_counter() - start, process_time() - cpu
             reports = result.reports if isinstance(result, Comparison) else [result]
             embeddings = [

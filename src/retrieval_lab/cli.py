@@ -22,12 +22,14 @@ from retrieval_lab import (
 from retrieval_lab.command import CommandGroup, emit
 from retrieval_lab.experiments import Experiment, init_experiment
 from retrieval_lab.exports import ExportFormat, Result, check_html
-from retrieval_lab.ingestion import read_documents
+from retrieval_lab.ingestion import DocumentRecord, default_documents, read_documents, read_inputs
 from retrieval_lab.iteration import diff_procedures
+from retrieval_lab.manifest import DatasetManifest, Provenance, manifest
 from retrieval_lab.models import (
     Chunking,
     Comparison,
     QueryResult,
+    Question,
     Strategy,
 )
 from retrieval_lab.observations import (
@@ -46,7 +48,9 @@ from retrieval_lab.statistics import compare
 
 app = typer.Typer(
     cls=CommandGroup,
-    help="Start with run DATASET, then snapshot @ID and compare @ID#1 @ID#2.",
+    help="Start with init DIRECTORY, validate DIRECTORY, then run DIRECTORY. "
+    "Local runs read documents directly. Only ingest replaces the workspace collection. "
+    "Explore snapshot @ID and compare @ID#1 @ID#2.",
     no_args_is_help=True,
 )
 
@@ -88,9 +92,9 @@ Title = Annotated[str | None, typer.Option(help="Title for HTML and Markdown rep
 
 @app.command()
 def ingest(
-    directory: Annotated[Path, typer.Argument(exists=True, file_okay=False, readable=True)],
+    directory: Annotated[Path, typer.Argument(exists=True, readable=True)],
 ) -> None:
-    """Replace the active collection, keeping prior reports in history."""
+    """Replace workspace documents from a directory or JSONL. Optional for local runs."""
     documents = read_documents(directory)
     with storage.workspace() as connection:
         storage.replace_documents(connection, documents)
@@ -98,10 +102,62 @@ def ingest(
 
 
 @app.command()
-def init(directory: Path) -> None:
-    """Create a new experiment with sample documents and labeled questions."""
-    init_experiment(directory)
+def init(
+    directory: Path,
+    jsonl: Annotated[
+        bool, typer.Option("--jsonl", help="Create a literal-text documents.jsonl corpus.")
+    ] = False,
+) -> None:
+    """Create a runnable example in a new or empty directory."""
+    init_experiment(directory, jsonl=jsonl)
     typer.echo(f"Created {directory}. Run retrieval-lab run {directory}")
+
+
+@app.command()
+def validate(
+    target: Path,
+    documents: Annotated[
+        Path | None, typer.Option(help="JSONL corpus or document directory.")
+    ] = None,
+    limit: Annotated[int, typer.Option(min=1, help="Maximum issues to display.")] = 10,
+    json: bool = False,
+) -> None:
+    """Check a local experiment directory or questions.jsonl without PostgreSQL or models."""
+    root = target if target.is_dir() else target.parent
+    questions = root / "questions.jsonl" if target.is_dir() else target
+    corpus = documents or root / default_documents(root)
+    inputs = read_inputs(questions, corpus, limit=limit)
+    issues = inputs.issues
+    data = None
+    if not issues.total:
+        data = manifest(
+            root,
+            os.path.relpath(questions, root),
+            os.path.relpath(corpus, root),
+            inputs.documents,
+            inputs.questions,
+            available=len(inputs.questions),
+        )
+    if json:
+        emit(
+            dict(
+                issues.payload(),
+                valid=not issues.total,
+                manifest=data.model_dump(mode="json") if data else None,
+                documents=len(inputs.documents),
+                queries=len(inputs.questions),
+            ),
+            True,
+        )
+    else:
+        typer.echo(
+            f"{len(inputs.documents)} documents, {len(inputs.questions)} queries, "
+            f"{issues.total} errors"
+        )
+        for error in issues.errors:
+            typer.echo(str(error))
+    if issues.total:
+        raise typer.Exit(1)
 
 
 @app.command("benchmark", hidden=True)
@@ -480,7 +536,9 @@ def snapshot_command(reference: str, experiment: Path | None = None, json: bool 
         show_snapshot(selected)
 
 
-View = Literal["summary", "metrics", "procedure", "environment", "timings", "result", "artifact"]
+View = Literal[
+    "manifest", "summary", "metrics", "procedure", "environment", "timings", "result", "artifact"
+]
 
 
 @app.command()
@@ -634,11 +692,28 @@ def describe(parameter: str, json: bool = False) -> None:
 
 @app.command()
 def schema(
-    subject: Annotated[Literal["procedure", "result", "artifact"], typer.Argument()],
+    subject: Annotated[
+        Literal[
+            "procedure", "result", "artifact", "document", "question", "manifest", "provenance"
+        ],
+        typer.Argument(),
+    ],
     json: bool = False,
 ) -> None:
     """Print the version-matched JSON Schema for a public contract."""
-    if subject == "procedure":
+    if subject == "manifest":
+        data = DatasetManifest.model_json_schema()
+    elif subject == "provenance":
+        data = Provenance.model_json_schema()
+    elif subject == "document":
+        data = DocumentRecord.model_json_schema()
+        data["examples"] = [{"id": "70402", "text": "Why is quicksort better than mergesort?"}]
+    elif subject == "question":
+        data = Question.model_json_schema()
+        data["examples"] = [
+            {"id": "q1", "query": "Quick sort vs merge sort", "relevance": {"70402": 1}}
+        ]
+    elif subject == "procedure":
         data = TypeAdapter(sdk.Procedure | sdk.IndexProcedure).json_schema()
     elif subject == "result":
         data = TypeAdapter(sdk.ArtifactResult | sdk.IndexResult).json_schema()

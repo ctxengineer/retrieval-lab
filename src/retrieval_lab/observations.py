@@ -150,15 +150,37 @@ def show_snapshot(selection: Selection) -> None:
     console.print(table)
 
 
+def dataset_details(artifact: Artifact) -> dict[str, object]:
+    if artifact.metadata.manifest:
+        return artifact.metadata.manifest.model_dump(mode="json", exclude_none=True)
+    first = reports(artifact.result.runs[0])[0]
+    return {
+        "dataset": artifact.procedure.dataset,
+        "documents": artifact.procedure.documents,
+        "document_count": first.document_count,
+        "selected_count": artifact.metadata.omitted_queries or len(first.queries),
+        "corpus_sha256": first.corpus_sha256,
+        "dataset_sha256": first.dataset_sha256,
+        "raw_sha256": None,
+    }
+
+
 def scoped_summary(selection: Selection) -> dict[str, object]:
     result = summary(selection.path, selection.artifact)
     if isinstance(selection.artifact, Artifact):
         result.update(snapshot(selection), configurations=len(selection.runs()))
+        result["fingerprints"] = {
+            k: v for k, v in dataset_details(selection.artifact).items() if k.endswith("_sha256")
+        }
     return result
 
 
 def observe(view: str, selection: Selection) -> object:
     artifact = selection.artifact
+    if view == "manifest":
+        if not isinstance(artifact, Artifact):
+            raise ValueError("Synthetic index runs have no retrieval dataset")
+        return dataset_details(artifact)
     if view == "summary":
         return scoped_summary(selection)
     if view == "environment":

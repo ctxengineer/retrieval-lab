@@ -5,6 +5,7 @@ import os
 import sys
 from difflib import get_close_matches
 from pathlib import Path
+from time import monotonic
 from typing import Annotated
 
 import typer
@@ -14,9 +15,11 @@ from retrieval_lab import artifact_store, beir, sdk
 from retrieval_lab.artifact_store import Selection
 from retrieval_lab.command import emit, fail
 from retrieval_lab.experiments import validate_sweep_key
+from retrieval_lab.ingestion import default_documents
 from retrieval_lab.models import Chunking, ParameterRangeError
 from retrieval_lab.observations import scoped_summary, show_snapshot
 from retrieval_lab.parameters import PARAMETERS
+from retrieval_lab.progress import Progress, silent
 from retrieval_lab.readiness import report_readiness
 
 Preflight = Annotated[
@@ -26,6 +29,21 @@ Preflight = Annotated[
         help="Check required inputs, services and caches without executing or downloading.",
     ),
 ]
+
+
+def _terminal_progress() -> Progress:
+    previous = ""
+    last = 0.0
+
+    def update(stage: str, completed: int, total: int) -> None:
+        nonlocal previous, last
+        now = monotonic()
+        if stage != previous or completed == total or now - last >= 5 or stage == "configuration":
+            count = f" {completed:,}/{total:,}" if total else ""
+            typer.echo(f"{stage}{count}", err=True)
+            previous, last = stage, now
+
+    return update
 
 
 def _grid(options: list[str]) -> dict[str, list[object]]:
@@ -79,7 +97,7 @@ def run(
         Path | None, typer.Option(help="Experiment directory containing results/.")
     ] = None,
     documents: Annotated[
-        str | None, typer.Option(help="Local Markdown, HTML or PDF document directory.")
+        str | None, typer.Option(help="JSONL corpus or Markdown, HTML or PDF directory.")
     ] = None,
     name: Annotated[str | None, typer.Option(help=PARAMETERS["name"].description)] = None,
     strategies: Annotated[
@@ -127,9 +145,16 @@ def run(
         bool, typer.Option("--dry-run", help="Print the validated procedure without executing.")
     ] = False,
     preflight: Preflight = False,
+    quiet: Annotated[
+        bool, typer.Option("--quiet", help="Suppress Retrieval Lab progress on stderr.")
+    ] = False,
     json_output: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
     """Benchmark a dataset. Persist one artifact for the full parameter grid.
+
+    Run a local directory directly with questions.jsonl and either documents.jsonl
+    or documents/. Relevance keys match JSONL IDs or relative paths without extensions.
+    Use validate DIRECTORY first. See schema document and schema question.
 
     Try run scifact:train --query-limit 100 --sweep chunk-size=128,256 --dry-run.
     Use list parameters and describe NAME for defaults, constraints and examples.
@@ -174,7 +199,7 @@ def run(
         )
     except ValueError as exc:
         fail(json_output, "INVALID_CONFIGURATION", str(exc), 2)
-    _perform(spec, experiment, parent, dry_run, preflight, json_output)
+    _perform(spec, experiment, parent, dry_run, preflight, json_output, quiet=quiet)
 
 
 def _override(original: sdk.Procedure, options: dict[str, object]) -> sdk.Procedure:
@@ -223,7 +248,11 @@ def _dataset(
         if not isinstance(record, sdk.Artifact):
             raise ValueError("Expected a retrieval baseline")
         return _override(record.procedure, options), root
-    defaults = {"dataset": "questions.jsonl", "documents": "documents", "name": root.resolve().name}
+    defaults = {
+        "dataset": "questions.jsonl",
+        "documents": default_documents(root),
+        "name": root.resolve().name,
+    }
     return sdk.Procedure.model_validate(defaults | options), root
 
 
@@ -234,6 +263,8 @@ def _perform(
     dry_run: bool,
     preflight: bool,
     machine: bool,
+    *,
+    quiet: bool = False,
 ) -> None:
     parent = selection.artifact if selection else None
     if preflight:
@@ -254,7 +285,11 @@ def _perform(
             raise ValueError("Retrieval replay requires a retrieval artifact")
         root = experiment or artifact_store.DEFAULT_EXPERIMENT
         artifact = sdk.execute(
-            spec, root, parent=parent, parent_configuration=selection.number if selection else None
+            spec,
+            root,
+            parent=parent,
+            parent_configuration=selection.number if selection else None,
+            progress=silent if quiet else _terminal_progress(),
         )
     path = root / "results" / f"{artifact.id}.json"
     selection = Selection(path, artifact)

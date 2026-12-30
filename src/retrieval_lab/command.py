@@ -10,6 +10,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from typer._click.core import Context
 from typer.core import TyperGroup
 
+from retrieval_lab.ingestion import InvalidDataset
+
 DATABASE_HINT = (
     "Check RETRIEVAL_LAB_DATABASE_URL or start the local database with "
     "'docker compose up --detach --wait db'."
@@ -46,6 +48,8 @@ class CommandGroup(TyperGroup):
             raise
         except RuntimeError as exc:
             fail(machine, "EXECUTION_FAILED", str(exc), 1)
+        except InvalidDataset as exc:
+            fail(machine, "INVALID_DATASET", str(exc), 1, **exc.issues.payload())
         except (ValueError, OSError) as exc:
             fail(machine, "INVALID_INPUT", str(exc), 1)
         except (SQLAlchemyError, PostgresError):

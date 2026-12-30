@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from retrieval_lab.experiments import Procedure
 from retrieval_lab.exports import Result as Run
 from retrieval_lab.indexing import IndexProcedure, IndexResult
+from retrieval_lab.manifest import DatasetManifest
 from retrieval_lab.models import Comparison, Environment, Report
 
 ExecutionId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
@@ -39,6 +40,7 @@ class Metadata(Record):
     created_at: datetime | None
     environment: Environment | None
     source_sha256: str | None = None
+    manifest: DatasetManifest | None = None
     omitted_queries: int | None = Field(default=None, gt=0)
     threads: dict[str, str] = Field(default_factory=dict)
 
@@ -81,6 +83,19 @@ class Artifact(Execution[Procedure, Result]):
         configs = self.procedure.configurations()
         for config, run in zip(configs, self.result.runs, strict=True):
             rows = reports(run)
+            data = self.metadata.manifest
+            if data and (
+                data.dataset != self.procedure.dataset
+                or data.documents != self.procedure.documents
+                or any(
+                    r.corpus_sha256 != data.corpus_sha256
+                    or r.dataset_sha256 != data.dataset_sha256
+                    or r.document_count != data.document_count
+                    or len(r.queries) != data.selected_count
+                    for r in rows
+                )
+            ):
+                raise ValueError("Stored results do not match the dataset manifest")
             if any((not r.queries) != (self.metadata.omitted_queries is not None) for r in rows):
                 raise ValueError("Inconsistent query detail for this artifact")
             if (

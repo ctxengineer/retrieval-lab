@@ -26,6 +26,7 @@ from retrieval_lab.models import (
     Strategy,
 )
 from retrieval_lab.pipeline import Pipeline
+from retrieval_lab.progress import Progress, silent
 from retrieval_lab.rerank import CrossEncoderReranker
 from retrieval_lab.retrieval import BM25Retriever, Retriever
 from retrieval_lab.statistics import confidence_intervals
@@ -51,23 +52,30 @@ def score(question: Question, ranking: list[str], *, top_k: int) -> Metrics:
     )
 
 
-def evaluate(pipeline: Pipeline, questions: list[Question]) -> list[QueryResult]:
+def evaluate(
+    pipeline: Pipeline, questions: list[Question], strategy: Strategy, progress: Progress
+) -> list[QueryResult]:
+    progress(f"{strategy} warm-up", 0, 0)
     pipeline.search(questions[0].query)  # Untimed warm-up for each strategy.
     results: list[QueryResult] = []
-    for question in questions:
+    for n, question in enumerate(questions, 1):
         start = perf_counter()
-        hits, stage_ms = pipeline.search(question.query)
+        search = pipeline.search(question.query)
         latency_ms = (perf_counter() - start) * 1000
-        metrics = score(question, [hit.document_id for hit in hits], top_k=pipeline.config.top_k)
+        metrics = score(
+            question, [hit.document_id for hit in search.hits], top_k=pipeline.config.top_k
+        )
         results.append(
             QueryResult(
                 question=question,
-                hits=hits,
+                hits=search.hits,
+                relevant_stages=search.trace(question),
                 metrics=metrics,
                 latency_ms=latency_ms,
-                stage_ms=stage_ms,
+                stage_ms=search.stage_ms,
             )
         )
+        progress(f"{strategy} queries", n, len(questions))
     return results
 
 
@@ -96,10 +104,12 @@ def benchmark(
     questions: list[Question],
     config: BenchmarkConfig,
     strategies: list[Strategy],
+    progress: Progress = silent,
 ) -> Report | Comparison:
     config.validate_for(strategies)
     if not questions:
         raise ValueError("At least one question is required")
+    progress("chunking documents", 0, len(documents))
     documents = sorted(documents, key=lambda doc: doc.id)
     chunks = [chunk for doc in documents for chunk in chunk_document(doc, config)]
     corpus_sha256 = fingerprint(documents)
@@ -110,15 +120,18 @@ def benchmark(
     embeddings: EmbeddingStats | None = None
     combined = "hybrid" in strategies or "rerank" in strategies
     if combined or "bm25" in strategies:
+        progress("indexing BM25", 0, len(chunks))
         start = perf_counter()
         sources["bm25"] = BM25Retriever(chunks, k1=config.bm25_k1, b=config.bm25_b)
         build_times["bm25"] = (perf_counter() - start) * 1000
     if combined or "vector" in strategies:
         from retrieval_lab.vector import VectorRetriever
 
+        progress("loading encoder", 0, 0)
         vector = VectorRetriever(connection)
+        progress("indexing vectors", 0, len(chunks))
         start = perf_counter()
-        embeddings = vector.index(chunks)
+        embeddings = vector.index(chunks, progress)
         build_times["vector"] = (perf_counter() - start) * 1000
         # Count the same tokenized, truncated inputs as inference, outside timed searches.
         embeddings.query_tokens = vector.count_tokens(
@@ -129,8 +142,10 @@ def benchmark(
     reports: list[Report] = []
     for strategy in strategies:
         selected = {strategy: sources[strategy]} if strategy in sources else sources
+        if strategy == "rerank":
+            progress("loading reranker", 0, 0)
         reranker = CrossEncoderReranker(chunks) if strategy == "rerank" else None
-        results = evaluate(Pipeline(selected, config, reranker), questions)
+        results = evaluate(Pipeline(selected, config, reranker), questions, strategy, progress)
         latency = _latency([r.latency_ms for r in results if r.latency_ms is not None])
         stages = {
             stage: _latency([result.stage_ms[stage] for result in results])

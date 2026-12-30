@@ -13,9 +13,9 @@ from retrieval_lab.artifact_store import DEFAULT_EXPERIMENT, Selection
 from retrieval_lab.artifacts import Artifact
 from retrieval_lab.command import DATABASE_HINT, emit
 from retrieval_lab.execution import expected_report
-from retrieval_lab.experiments import Procedure, select_questions
+from retrieval_lab.experiments import Procedure, prepare_inputs, workload
 from retrieval_lab.indexing import IndexProcedure
-from retrieval_lab.ingestion import read_documents, read_questions
+from retrieval_lab.ingestion import InvalidDataset
 from retrieval_lab.models import Document
 from retrieval_lab.rerank import RERANKER, RERANKER_REVISION
 from retrieval_lab.vector import ENCODER, ENCODER_REVISION
@@ -109,6 +109,13 @@ def _dataset(name: str, *, required: bool) -> tuple[Check, Path | None]:
 class InputCheck(Check):
     documents: int
     queries: int
+    workload: dict[str, int]
+    manifest: dict[str, object]
+
+
+@dataclass(frozen=True, kw_only=True)
+class FailedInputs(Check):
+    validation: dict[str, object]
 
 
 def _inputs(
@@ -119,31 +126,40 @@ def _inputs(
     documents: list[Document],
 ) -> None:
     try:
+        archive = None
         if source := beir.resolve(spec.dataset):
-            name, split = source
+            name, _ = source
             checks[name], archive = _dataset(name, required=True)
             if not archive:
                 return
-            documents, questions = beir.read_archive(archive, name, split)
-        else:
-            if spec.documents:
-                documents = read_documents((root / spec.documents).resolve())
-            if not documents:
-                if checks["postgresql"].status == "error":
-                    return
-                raise ValueError("No documents. Run 'retrieval-lab ingest DIRECTORY' first.")
-            questions = read_questions((root / spec.dataset).resolve(), {d.id for d in documents})
-        expected = (
-            expected_report(spec, parent.artifact, parent.number)
-            if parent and isinstance(parent.artifact, Artifact)
-            else None
+        elif not spec.documents and checks["postgresql"].status == "error":
+            return
+        original = parent.artifact if parent and isinstance(parent.artifact, Artifact) else None
+        expected = expected_report(spec, original, parent.number if parent else None)
+        prepared = prepare_inputs(
+            spec,
+            root,
+            expected,
+            cached_archive=archive,
+            workspace=documents,
+            previous=original.metadata.manifest if original else None,
         )
-        selected = select_questions(spec, documents, questions, expected)
+        data = prepared.manifest
+        plan = workload(spec, data.selected_count)
         checks["inputs"] = InputCheck(
             "ok",
-            f"Documents {len(documents):,} · queries {len(selected):,}",
-            documents=len(documents),
-            queries=len(selected),
+            f"Documents {data.document_count:,} · queries {data.selected_count:,} · "
+            f"{plan['timed_searches']:,} timed searches · "
+            f"up to {plan['max_rerank_pairs']:,} rerank pairs",
+            documents=data.document_count,
+            queries=data.selected_count,
+            workload=plan,
+            manifest=data.model_dump(mode="json"),
+        )
+    except InvalidDataset as exc:
+        issue = exc.issues.errors[0]
+        checks["inputs"] = FailedInputs(
+            "error", str(exc), issue.action, validation=exc.issues.payload()
         )
     except (ValueError, OSError) as exc:
         checks["inputs"] = Check("error", str(exc))

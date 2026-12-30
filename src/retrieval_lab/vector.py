@@ -14,6 +14,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.schema import CreateTable
 
 from retrieval_lab.models import Chunk, EmbeddingStats, SearchResult
+from retrieval_lab.progress import Progress, silent
 
 ENCODER = "sentence-transformers/multi-qa-MiniLM-L6-cos-v1"
 ENCODER_REVISION = "b207367332321f8e44f96e224ef15bc607f4dbf0"
@@ -92,7 +93,7 @@ class VectorRetriever:
             total += sum(encoding["length"])
         return total
 
-    def index(self, chunks: list[Chunk]) -> EmbeddingStats:
+    def index(self, chunks: list[Chunk], progress: Progress = silent) -> EmbeddingStats:
         conn = self._connection
         conn.execute(CreateTable(_embeddings, if_not_exists=True))
         conn.execute(CreateTable(_chunks))
@@ -111,7 +112,8 @@ class VectorRetriever:
             .order_by(_chunks.c.key)
         ).all()
         index_tokens = 0
-        for keys in batched(missing, 256, strict=False):
+        progress("embedding uncached chunks", 0, len(missing))
+        for n, keys in enumerate(batched(missing, 256, strict=False), 1):
             index_tokens += self.count_tokens([texts[key] for key in keys])
             vectors = self._model.encode(
                 [texts[key] for key in keys],
@@ -124,6 +126,7 @@ class VectorRetriever:
                 [{"key": key, "embedding": v} for key, v in zip(keys, vectors, strict=True)],
             )
 
+            progress("embedding uncached chunks", min(n * 256, len(missing)), len(missing))
         conn.execute(text("ANALYZE lab_search_chunks"))
         return EmbeddingStats(
             model=ENCODER,

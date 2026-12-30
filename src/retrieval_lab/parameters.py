@@ -18,7 +18,7 @@ PARAMETERS = {
     "dataset": Parameter(
         "BEIR collection and split, experiment directory or JSONL path.", "scifact:train"
     ),
-    "documents": Parameter("Local corpus directory for a JSONL dataset.", "documents"),
+    "documents": Parameter("Literal JSONL corpus or document directory.", "documents.jsonl"),
     "name": Parameter("Run name, suffixed by a one-based number in a sweep.", "window"),
     "strategies": Parameter("Comma-separated retrieval strategies.", "bm25,hybrid"),
     "query_limit": Parameter("Reproducible sample shared by all configurations.", "100", "queries"),
