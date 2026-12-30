@@ -8,7 +8,8 @@ from rich.table import Table
 from retrieval_lab.artifact_store import Selection
 from retrieval_lab.artifacts import AnyArtifact, Artifact, IndexArtifact, reports
 from retrieval_lab.exports import Result
-from retrieval_lab.models import QueryResult
+from retrieval_lab.inspection import snippets
+from retrieval_lab.models import BenchmarkConfig, Document, QueryResult
 from retrieval_lab.statistics import QueryDifference
 
 
@@ -197,9 +198,17 @@ def observe(view: str, selection: Selection) -> object:
 
 
 def query_change(
-    change: QueryDifference, left: str | None, right: str | None, *, detail: bool
+    change: QueryDifference,
+    left: str | None,
+    right: str | None,
+    *,
+    detail: bool,
+    docs: dict[str, Document] | None,
+    configs: tuple[BenchmarkConfig, BenchmarkConfig],
 ) -> dict[str, object]:
-    def side(ref: str | None, strategy: str, row: QueryResult) -> dict[str, object]:
+    def side(
+        ref: str | None, strategy: str, row: QueryResult, config: BenchmarkConfig
+    ) -> dict[str, object]:
         result: dict[str, object] = {
             "ref": ref,
             "strategy": strategy,
@@ -213,14 +222,19 @@ def query_change(
         if detail:
             result.update(
                 hits=[hit.model_dump(exclude_none=True) for hit in row.hits],
+                relevant_stages=row.model_dump(mode="json", exclude_none=True).get(
+                    "relevant_stages"
+                ),
                 latency_ms=row.latency_ms,
             )
+        if docs is not None:
+            result["snippets"] = snippets(row, config, docs)
         return result
 
     item: dict[str, object] = {
         "query": change.before.question.id,
-        "baseline": side(left, change.baseline_strategy, change.before),
-        "candidate": side(right, change.candidate_strategy, change.after),
+        "baseline": side(left, change.baseline_strategy, change.before, configs[0]),
+        "candidate": side(right, change.candidate_strategy, change.after, configs[1]),
         "delta": change.delta.model_dump(),
     }
     if detail:

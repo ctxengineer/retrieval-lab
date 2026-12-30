@@ -379,6 +379,7 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert candidate["procedure_id"] != first["procedure_id"]
     other = candidate["ref"]
     (Path(directory) / "documents/controller.md").write_text("Changed corpus.")
+    cli("inspect", ref, "--query", "q1", "--snippets", "--json", exit_code=1)
     changed = json.loads(cli("replay", ref, "--preflight", "--json", exit_code=1).stdout)
     assert not changed["ready"] and "inputs changed" in changed["checks"]["inputs"]["detail"]
     assert "inputs changed" in cli("replay", ref, "--json", exit_code=1).stderr
@@ -387,6 +388,16 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     doctor = json.loads(cli("doctor", "--json", exit_code=1).stdout)
     assert not doctor["ready"] and {"embedding", "reranker", "scifact"} <= doctor["checks"].keys()
     assert "docker compose up --detach --wait db" in doctor["checks"]["postgresql"]["action"]
+    verified = json.loads(cli("verify", ref, repeat["ref"], "--json").stdout)
+    assert verified["passed"] and verified["evaluated"] == 1 and verified["raw_inputs_match"]
+    drift = json.loads(original)
+    drift["result"]["runs"][0]["queries"][0]["hits"][0]["score"] += 0.1
+    Path("drift.json").write_text(json.dumps(drift))
+    scores = json.loads(cli("verify", ref, "drift.json", "--json", exit_code=1).stdout)
+    assert scores["score_changes"] == 1 and scores["metric_changes"] == 0
+    cli("verify", ref, "drift.json", "--metrics-only")
+    mismatch = json.loads(cli("verify", ref, other, "--json", exit_code=1).stdout)
+    assert not mismatch["configuration_match"] and not mismatch["passed"]
     history = json.loads(cli("history", "--limit", "2", "--json").stdout)
     assert (history["total"], history["returned"], history["has_more"]) == (3, 2, True)
     last = json.loads(cli("history", "--offset", "2", "--json").stdout)
@@ -420,6 +431,16 @@ def test_published_experiments_and_discovery(monkeypatch: pytest.MonkeyPatch) ->
     assert json.loads(cli("get", "artifact", "@a8417ea1", "--json").stdout) == json.loads(
         (EXAMPLES / "results/baseline.json").read_bytes()
     )
+    same = ["compare", "@a8417ea1"]
+    assert "--strategies" in cli(*same, "@a8417ea1", "--json", exit_code=2).stderr
+    pair = [*same, "--strategies", "bm25,vector", "--json"]
+    assert json.loads(cli(*pair).stdout)[0]["candidate"]["strategy"] == "vector"
+    assert json.loads(cli(*pair, "--queries", "--all").stdout)["returned"] == 5
+    gain = json.loads(cli(*pair, "--largest-gains", "1").stdout)["items"][0]
+    assert gain["delta"]["ndcg"] > 0
+    question = json.loads(cli(*pair, "--query", "q5", "--snippets").stdout)["items"][0]
+    assert "E104" in question["candidate"]["snippets"]["controllers/faults"]
+    assert question["baseline"]["relevant_ranks"] == {}
     fields = json.loads(cli("schema", "procedure").stdout)["$defs"]["Procedure"]["properties"]
     sweep = fields["sweep"]
     assert not sweep["additionalProperties"]
@@ -481,6 +502,10 @@ def test_literal_dataset_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     source = {"preparation": "prepare.py", "sources": {"sample": "1" * 64}}
     (root / "provenance.json").write_text(json.dumps(source))
     run = json.loads(cli("run", str(root), "--json").stdout)
+    doc = json.loads(cli("get", "document", run["ref"], "php", "--json").stdout)
+    assert doc == record
+    detail = json.loads(cli("inspect", run["ref"], "--query", "q", "--snippets", "--json").stdout)
+    assert detail["bm25"]["snippets"]["php"] == record["text"]
     manifest = json.loads(cli("get", "manifest", run["ref"], "--json").stdout)
     assert manifest["provenance"] == source and manifest["kind"] == "jsonl"
     assert run["fingerprints"]["corpus_sha256"] == manifest["corpus_sha256"]

@@ -20,6 +20,7 @@ from retrieval_lab.indexing import IndexProcedure, IndexResult
 from retrieval_lab.iteration import diff, summarize
 from retrieval_lab.regression import Thresholds, check
 from retrieval_lab.statistics import compare, compare_queries
+from retrieval_lab.verification import verify
 
 __all__ = [
     "AnyArtifact",
@@ -45,6 +46,7 @@ __all__ = [
     "load_artifact",
     "run",
     "summarize",
+    "verify",
 ]
 
 

@@ -126,6 +126,11 @@ def show_query(matches: dict[Strategy, QueryResult]) -> None:
         table.add_section()
     console.print(table)
     for name, result in matches.items():
+        for doc_id, stages in (result.relevant_stages or {}).items():
+            trace = " → ".join(
+                f"{stage} {rank.rank or rank.status}" for stage, rank in stages.items()
+            )
+            console.print(f"{name.upper()} · {doc_id} · {trace}")
         if result.latency_ms is not None:
             stages = ", ".join(f"{key} {ms:.2f}" for key, ms in result.stage_ms.items())
             breakdown = f" ({stages})" if len(result.stage_ms) > 1 else ""

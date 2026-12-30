@@ -13,12 +13,14 @@ from retrieval_lab import (
     beir,
     diagnostics,
     evidence,
+    inspection,
     parameters,
     reporting,
     sdk,
     storage,
     study,
 )
+from retrieval_lab.artifacts import reports
 from retrieval_lab.command import CommandGroup, emit
 from retrieval_lab.experiments import Experiment, init_experiment
 from retrieval_lab.exports import ExportFormat, Result, check_html
@@ -50,7 +52,7 @@ app = typer.Typer(
     cls=CommandGroup,
     help="Start with init DIRECTORY, validate DIRECTORY, then run DIRECTORY. "
     "Local runs read documents directly. Only ingest replaces the workspace collection. "
-    "Explore snapshot @ID and compare @ID#1 @ID#2.",
+    "Explore snapshot @ID, compare @ID --strategies bm25,vector or compare @ID#1 @ID#2.",
     no_args_is_help=True,
 )
 
@@ -362,7 +364,10 @@ def history(
 @app.command("compare")
 def compare_runs(
     baseline: str,
-    candidate: str,
+    candidate: Annotated[str | None, typer.Argument()] = None,
+    strategies: Annotated[
+        str | None, typer.Option(help="Baseline,candidate strategy names in that order.")
+    ] = None,
     experiment: Path | None = None,
     json: bool = False,
     baseline_strategy: Annotated[Strategy | None, typer.Option()] = None,
@@ -376,6 +381,18 @@ def compare_runs(
     query: Annotated[
         str | None, typer.Option(help="Show both rankings for one question ID.")
     ] = None,
+    snippets: Annotated[
+        bool, typer.Option("--snippets", help="Include text with --query.")
+    ] = False,
+    documents: Annotated[Path | None, typer.Option(help="Original corpus for --snippets.")] = None,
+    queries: Annotated[bool, typer.Option("--queries", help="List all paired queries.")] = False,
+    improved: Annotated[bool, typer.Option("--improved", help="Queries with higher NDCG.")] = False,
+    regressed: Annotated[
+        bool, typer.Option("--regressed", help="Queries with lower NDCG.")
+    ] = False,
+    largest_gains: Annotated[
+        int | None, typer.Option(min=1, help="Largest positive NDCG changes by query.")
+    ] = None,
     largest_drops: Annotated[
         int | None, typer.Option(min=1, help="Largest negative NDCG changes by query.")
     ] = None,
@@ -385,15 +402,43 @@ def compare_runs(
     count: Count = False,
     output_format: FormatOption = OutputFormat.terminal,
 ) -> None:
-    """Show candidate minus baseline, with paired 95% bootstrap intervals."""
-    filters = sum([losses, gains, query is not None, largest_drops is not None])
-    if filters > 1 or (largest_drops and limit):
-        raise typer.BadParameter("Choose one of --losses, --gains, --query or --largest-drops N")
-    if not filters and (count or offset or limit or all_rows):
-        raise typer.BadParameter("Pagination requires a query filter such as --losses")
+    """Show candidate minus baseline, with paired 95% bootstrap intervals.
+
+    Compare strategies within one run with compare @ID --strategies bm25,vector.
+    Compare configurations with compare @ID#1 @ID#2. Add --queries for paired
+    scores or --query ID --snippets for rankings and document excerpts.
+    """
+    if strategies is not None:
+        if baseline_strategy or candidate_strategy:
+            raise typer.BadParameter("Use --strategies alone or the two separate strategy flags")
+        baseline_strategy, candidate_strategy = TypeAdapter(
+            tuple[Strategy, Strategy]
+        ).validate_python([s.strip() for s in strategies.split(",")])
+    if (snippets and query is None) or (documents and not snippets):
+        raise typer.BadParameter("Use --query ID --snippets with an optional --documents path")
+    filters = [
+        losses,
+        gains,
+        query is not None,
+        improved,
+        regressed,
+        queries,
+        largest_drops is not None,
+        largest_gains is not None,
+    ]
+    largest = largest_drops or largest_gains
+    if sum(filters) > 1 or (largest and limit):
+        raise typer.BadParameter("Use one query filter and omit --limit with --largest-*")
     left, before = _single(baseline, experiment)
-    right, after = _single(candidate, experiment)
-    if filters:
+    right, after = _single(candidate, experiment) if candidate else (left, before)
+    if (left == right or (before.run and after.run and before.run.id == after.run.id)) and (
+        not baseline_strategy or not candidate_strategy or baseline_strategy == candidate_strategy
+    ):
+        raise typer.BadParameter(
+            f"Same run on both sides. Compare two different strategies with "
+            f"compare {baseline} --strategies bm25,vector or supply another run."
+        )
+    if any(filters) or count or offset or limit or all_rows:
         changes = sdk.compare_queries(before, after, baseline_strategy, candidate_strategy)
         if losses:
             changes = [
@@ -407,18 +452,30 @@ def compare_runs(
             changes = [c for c in changes if c.before.question.id == query]
             if not changes:
                 raise ValueError(f"Unknown query ID: {query}")
-        else:
-            changes = sorted((c for c in changes if c.delta.ndcg < 0), key=lambda c: c.delta.ndcg)
-        page = paginate(changes, largest_drops or limit, offset, all_rows, count)
-        emit(
-            page.payload()
-            | {
-                "items": [
-                    query_change(c, left, right, detail=query is not None) for c in page.items
-                ]
-            },
-            json or output_format == OutputFormat.json,
+        elif largest_drops or regressed:
+            changes = [c for c in changes if c.delta.ndcg < 0]
+        elif largest_gains or improved:
+            changes = [c for c in changes if c.delta.ndcg > 0]
+        if largest:
+            changes.sort(key=lambda c: abs(c.delta.ndcg), reverse=True)
+        page = paginate(changes, largest or limit, offset, all_rows, count)
+        docs = (
+            inspection.lookup(artifact_store.resolve(baseline, experiment), documents)
+            if snippets
+            else None
         )
+        items = [
+            query_change(
+                c,
+                left,
+                right,
+                detail=query is not None,
+                docs=docs,
+                configs=(reports(before)[0].config, reports(after)[0].config),
+            )
+            for c in page.items
+        ]
+        emit(page.payload() | {"items": items}, json or output_format == OutputFormat.json)
         return
     differences = compare(before, after, baseline_strategy, candidate_strategy)
     if json or output_format == OutputFormat.json:
@@ -537,7 +594,15 @@ def snapshot_command(reference: str, experiment: Path | None = None, json: bool 
 
 
 View = Literal[
-    "manifest", "summary", "metrics", "procedure", "environment", "timings", "result", "artifact"
+    "document",
+    "manifest",
+    "summary",
+    "metrics",
+    "procedure",
+    "environment",
+    "timings",
+    "result",
+    "artifact",
 ]
 
 
@@ -545,11 +610,26 @@ View = Literal[
 def get(
     view: Annotated[View, typer.Argument()],
     reference: Annotated[str, typer.Argument()],
+    document_id: Annotated[str | None, typer.Argument(help="Document ID for get document.")] = None,
+    documents: Annotated[
+        Path | None, typer.Option(help="Verify and read this original corpus.")
+    ] = None,
     experiment: Path | None = None,
     json: bool = False,
 ) -> None:
     """Read a scoped view of one artifact without starting PostgreSQL."""
-    emit(observe(view, artifact_store.resolve(reference, experiment)), json)
+    selected = artifact_store.resolve(reference, experiment)
+    if view == "document":
+        if document_id is None:
+            raise typer.BadParameter("Use get document @ID DOCUMENT_ID")
+        doc = inspection.lookup(selected, documents).get(document_id)
+        if doc is None:
+            raise ValueError(f"Unknown document ID {document_id!r}")
+        emit(doc.model_dump(exclude={"section_starts"}), json)
+        return
+    if document_id is not None or documents:
+        raise typer.BadParameter("Use document IDs and --documents with get document")
+    emit(observe(view, selected), json)
 
 
 @app.command("inspect")
@@ -558,6 +638,10 @@ def inspect_query(
     query: Annotated[str | None, typer.Option(help="Question ID in the dataset.")] = None,
     run: RunOption = None,
     strategy: Strategy | None = None,
+    snippets: Annotated[
+        bool, typer.Option("--snippets", help="Show local hit and target text with --query.")
+    ] = False,
+    documents: Annotated[Path | None, typer.Option(help="Original corpus for --snippets.")] = None,
     misses: bool = False,
     slowest: Annotated[int | None, typer.Option(min=1)] = None,
     limit: Limit = None,
@@ -568,13 +652,21 @@ def inspect_query(
     json: bool = False,
     output_format: FormatOption = OutputFormat.terminal,
 ) -> None:
-    """Inspect a query in depth, or list a bounded selection of query measurements."""
+    """Inspect a query, including relevant-document stage ranks for new runs.
+
+    Use --query ID --snippets for local text. Export per-query measurements with
+    --all --json and join .items[].query to the external question ID.
+    """
     if reference and run:
         raise typer.BadParameter("Choose a reference or --run")
     if slowest and limit:
         raise typer.BadParameter("Use --slowest N or --limit N")
     if query and (misses or slowest or limit or offset or all_rows or count):
         raise typer.BadParameter("Use --query alone or filter a list of queries")
+    if documents and not snippets:
+        raise typer.BadParameter("Use --documents with --snippets")
+    if snippets and (not query or not (reference or run)):
+        raise typer.BadParameter("Use inspect @ID --query QUERY --snippets")
     _, saved = _single(reference or run, experiment)
     rows = saved.reports if isinstance(saved, Comparison) else [saved]
     rows = [row for row in rows if not strategy or row.strategy == strategy]
@@ -599,6 +691,12 @@ def inspect_query(
                         "query": q.question.id,
                         "strategy": name,
                         "metrics": q.metrics.model_dump(),
+                        "relevant_ranks": {
+                            h.document_id: i
+                            for i, h in enumerate(q.hits, 1)
+                            if q.question.relevance.get(h.document_id, 0) > 0
+                        },
+                        "tags": q.question.tags,
                         "latency_ms": q.latency_ms,
                     }
                     for name, q in page.items
@@ -612,12 +710,53 @@ def inspect_query(
     }
     if not matches:
         raise ValueError(f"Unknown query ID: {query}")
-    if machine:
-        emit(
-            {key: q.model_dump(mode="json", exclude_none=True) for key, q in matches.items()}, True
+    excerpts: dict[Strategy, dict[str, str]] = {}
+    if snippets:
+        docs = inspection.lookup(
+            artifact_store.resolve(reference or run or "", experiment), documents
         )
+        excerpts = {key: inspection.snippets(q, rows[0].config, docs) for key, q in matches.items()}
+    if machine:
+        data = {key: q.model_dump(mode="json", exclude_none=True) for key, q in matches.items()}
+        for key, text in excerpts.items():
+            data[key]["snippets"] = text
+        emit(data, True)
         return
     reporting.show_query(matches)
+    for key, text in excerpts.items():
+        for doc_id, excerpt in text.items():
+            typer.echo(f"{key} · {doc_id} · {excerpt}")
+
+
+@app.command()
+def verify(
+    original: str,
+    replay: str,
+    experiment: Path | None = None,
+    score_tolerance: Annotated[
+        float, typer.Option(min=0, help="Maximum absolute hit score drift.")
+    ] = 1e-6,
+    metrics_only: Annotated[
+        bool,
+        typer.Option(
+            "--metrics-only",
+            help="Require input, setting and metric agreement. Allow ranking drift.",
+        ),
+    ] = False,
+    limit: Annotated[int, typer.Option(min=1, help="Maximum changed query examples.")] = 10,
+    json: bool = False,
+) -> None:
+    """Verify replay inputs, quality, rankings and scores offline. Timings are advisory."""
+    result = sdk.verify(
+        artifact_store.resolve(original, experiment),
+        artifact_store.resolve(replay, experiment),
+        limit=limit,
+        metrics_only=metrics_only,
+        score_tolerance=score_tolerance,
+    )
+    emit(result.model_dump(), json)
+    if not result.passed:
+        raise typer.Exit(1)
 
 
 @app.command()
