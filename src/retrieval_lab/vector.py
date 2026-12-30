@@ -97,6 +97,7 @@ class VectorRetriever:
         conn = self._connection
         conn.execute(CreateTable(_embeddings, if_not_exists=True))
         conn.execute(CreateTable(_chunks))
+        self._single_chunk = len({c.document_id for c in chunks}) == len(chunks)
         texts: dict[str, str] = {}
         rows: list[dict[str, str | int]] = []
         for chunk in chunks:
@@ -141,27 +142,31 @@ class VectorRetriever:
     def search(self, query: str, *, top_k: int) -> list[SearchResult]:
         vector = self._model.encode(query, normalize_embeddings=True, show_progress_bar=False)
         distance = _embeddings.c.embedding.cosine_distance(vector)
-        # Select each document's best chunk before imposing the document cutoff.
-        ranked = (
-            select(
-                _chunks.c.document_id,
-                _chunks.c.chunk_index,
-                distance.label("distance"),
+        # With one chunk per document, ordering the exact distances already deduplicates.
+        # Avoid a full window sort over the corpus for title and other short-text datasets.
+        columns = [_chunks.c.document_id, _chunks.c.chunk_index, distance.label("distance")]
+        join = _chunks.join(_embeddings, _chunks.c.key == _embeddings.c.key)
+        if self._single_chunk:
+            statement = (
+                select(*columns)
+                .select_from(join)
+                .order_by(distance, _chunks.c.document_id.collate("C"))
+            )
+        else:
+            position = (
                 func.row_number()
                 .over(
                     partition_by=_chunks.c.document_id, order_by=(distance, _chunks.c.chunk_index)
                 )
-                .label("position"),
+                .label("position")
             )
-            .join(_embeddings, _chunks.c.key == _embeddings.c.key)
-            .subquery()
-        )
-        statement = (
-            select(ranked)
-            .where(ranked.c.position == 1)
-            .order_by(ranked.c.distance, ranked.c.document_id.collate("C"))
-            .limit(top_k)
-        )
+            ranked = select(*columns, position).select_from(join).subquery()
+            statement = (
+                select(ranked)
+                .where(ranked.c.position == 1)
+                .order_by(ranked.c.distance, ranked.c.document_id.collate("C"))
+            )
+        statement = statement.limit(top_k)
         return [
             SearchResult(
                 document_id=row.document_id, chunk_index=row.chunk_index, score=1 - row.distance

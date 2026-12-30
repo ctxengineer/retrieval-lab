@@ -18,9 +18,10 @@ class BM25Retriever:
     def __init__(self, chunks: list[Chunk], *, k1: float, b: float) -> None:
         if not chunks:
             raise ValueError("Cannot index an empty collection")
-        self._chunks = chunks
+        # Stable score sorting now also breaks ties by document ID and earliest chunk.
+        self._chunks = sorted(chunks, key=lambda c: (c.document_id, c.index))
         self._index = bm25s.BM25(method="lucene", k1=k1, b=b)
-        self._index.index([tokenize(chunk.text) for chunk in chunks], show_progress=False)
+        self._index.index([tokenize(chunk.text) for chunk in self._chunks], show_progress=False)
 
     def search(self, query: str, *, top_k: int) -> list[SearchResult]:
         if top_k < 1:
@@ -29,14 +30,24 @@ class BM25Retriever:
         if not tokens:
             return []
         scores = self._index.get_scores(tokens)
-        # Collapse before truncation so repeated matches cannot crowd out other documents.
-        best: dict[str, SearchResult] = {}
-        for index in scores.nonzero()[0]:
+        # Rank matching chunks once and materialize at most top_k Pydantic records.
+        matches = scores.nonzero()[0]
+        order = (-scores[matches]).argsort(kind="stable")
+        seen: set[str] = set()
+        hits: list[SearchResult] = []
+        for position in order:
+            index = int(matches[position])
             chunk = self._chunks[index]
-            score = float(scores[index])
-            previous = best.get(chunk.document_id)
-            if previous is None or score > previous.score:
-                best[chunk.document_id] = SearchResult(
-                    document_id=chunk.document_id, chunk_index=chunk.index, score=score
+            if chunk.document_id in seen:
+                continue
+            seen.add(chunk.document_id)
+            hits.append(
+                SearchResult(
+                    document_id=chunk.document_id,
+                    chunk_index=chunk.index,
+                    score=float(scores[index]),
                 )
-        return sorted(best.values(), key=lambda hit: (-hit.score, hit.document_id))[:top_k]
+            )
+            if len(hits) == top_k:
+                break
+        return hits
