@@ -51,6 +51,12 @@ Chunking = Literal["fixed", "recursive", "section"]
 Strategy = Literal["bm25", "vector", "hybrid", "rerank"]
 
 
+class ParameterRangeError(ValueError):
+    def __init__(self, field: str, value: int, low: int, high: int) -> None:
+        self.field, self.value, self.bounds = field, value, (low, high)
+        super().__init__(f"{field}={value} must be between {low} and {high}")
+
+
 class BenchmarkConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -80,7 +86,9 @@ class BenchmarkConfig(BaseModel):
         if {"hybrid", "rerank"}.intersection(strategies) and self.candidate_count < self.top_k:
             raise ValueError("candidate_count must be at least top_k")
         if "rerank" in strategies and not self.top_k <= self.rerank_count <= self.candidate_count:
-            raise ValueError("rerank_count must be between top_k and candidate_count")
+            raise ParameterRangeError(
+                "rerank_count", self.rerank_count, self.top_k, self.candidate_count
+            )
 
 
 class SearchResult(BaseModel):

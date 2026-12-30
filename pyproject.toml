@@ -23,13 +23,12 @@ dependencies = [
     "psycopg[binary]>=3.2,<4",
     "pydantic>=2.11,<3",
     "pypdf>=6,<8",
-    "pyyaml>=6,<7",
     "rich>=14,<16",
     "sentence-transformers>=5,<7",
     "sqlalchemy>=2.0,<3",
     "tokenizers>=0.22,<0.24",
     "torch>=2.7,<3",
-    "typer>=0.16,<1",
+    "typer>=0.29.4,<1",
 ]
 
 [project.scripts]
@@ -40,7 +39,6 @@ dev = [
     "pyright>=1.1.400",
     "pytest>=8.4",
     "ruff>=0.12",
-    "types-pyyaml>=6.0.12.20261216",
 ]
 
 [build-system]
@@ -52,17 +50,35 @@ source-include = [
     ".github/workflows/*.yml",
     ".python-version",
     "docs/*.md",
-    "docs/index.html",
-    "docs/preview.png",
-    "experiments/*/*.yaml",
     "experiments/technical-support/documents/**/*.md",
     "experiments/technical-support/questions.jsonl",
-    "experiments/technical-support/baseline.json",
-    "experiments/*/results/.gitkeep",
-    "research/*.py",
-    "research/overview.html",
-    "research/results/*.csv",
-    "research/results/manifest.json",
+    "experiments/technical-support/results/baseline.json",
+    "experiments/retrieval-strategies/results/*.csv",
+    "experiments/retrieval-strategies/results/*.md",
+    "experiments/retrieval-strategies/results/index.html",
+    "experiments/retrieval-strategies/results/preview.png",
+    "experiments/vector-indexing/results/*.csv",
+    "experiments/vector-indexing/results/*.md",
+    "experiments/retrieval-strategies/results/chunking-sweep.json",
+    "experiments/retrieval-strategies/results/hybrid-tuning.json",
+    "experiments/retrieval-strategies/results/manifest.json",
+    "experiments/retrieval-strategies/results/nfcorpus-2.json",
+    "experiments/retrieval-strategies/results/nfcorpus-3.json",
+    "experiments/retrieval-strategies/results/nfcorpus-depth.json",
+    "experiments/retrieval-strategies/results/nfcorpus-fusion-2.json",
+    "experiments/retrieval-strategies/results/nfcorpus-fusion-3.json",
+    "experiments/retrieval-strategies/results/nfcorpus-fusion.json",
+    "experiments/retrieval-strategies/results/nfcorpus.json",
+    "experiments/retrieval-strategies/results/reranking-depth.json",
+    "experiments/retrieval-strategies/results/scifact-depth.json",
+    "experiments/retrieval-strategies/results/scifact-fusion-2.json",
+    "experiments/retrieval-strategies/results/scifact-fusion-3.json",
+    "experiments/retrieval-strategies/results/scifact-fusion.json",
+    "experiments/retrieval-strategies/results/strategy-comparison-2.json",
+    "experiments/retrieval-strategies/results/strategy-comparison-3.json",
+    "experiments/retrieval-strategies/results/strategy-comparison.json",
+    "experiments/vector-indexing/results/ann-100k.json",
+    "experiments/vector-indexing/results/ann-1m.json",
     "tests/*.py",
     "typings/**/*.pyi",
     "compose.yaml",
@@ -81,7 +97,7 @@ target-version = "py313"
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.pyright]
-include = ["src", "tests", "typings", "research"]
+include = ["src", "tests", "typings"]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
 

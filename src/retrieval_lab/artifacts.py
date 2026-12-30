@@ -1,0 +1,132 @@
+"""Versioned execution records. A procedure describes the work, an ID identifies one attempt."""
+
+import hashlib
+import json
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+
+from retrieval_lab.experiments import Procedure
+from retrieval_lab.exports import Result as Run
+from retrieval_lab.indexing import IndexProcedure, IndexResult
+from retrieval_lab.models import Comparison, Environment, Report
+
+ExecutionId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
+
+
+def procedure_id(procedure: BaseModel) -> str:
+    canonical = json.dumps(
+        procedure.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def reports(run: Run) -> list[Report]:
+    return run.reports if isinstance(run, Comparison) else [run]
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+
+class Result(Record):
+    runs: list[Run] = Field(min_length=1)
+
+
+class Metadata(Record):
+    created_at: datetime | None
+    environment: Environment | None
+    source_sha256: str | None = None
+    omitted_queries: int | None = Field(default=None, gt=0)
+    threads: dict[str, str] = Field(default_factory=dict)
+
+
+class Execution[Spec: BaseModel, Data: BaseModel](Record):
+    schema_version: Literal[1]
+    id: ExecutionId
+    parent_id: ExecutionId | None = None
+    procedure_id: str
+    procedure: Spec
+    result: Data
+    metadata: Metadata
+
+    @model_validator(mode="after")
+    def verify(self) -> Self:
+        if self.procedure_id != procedure_id(self.procedure):
+            raise ValueError("Procedure fingerprint mismatch")
+        if not self.metadata.source_sha256 and (
+            self.metadata.environment is None
+            or self.metadata.created_at is None
+            or self.metadata.omitted_queries
+        ):
+            raise ValueError("New executions require a timestamp, environment and complete results")
+        if self.parent_id == self.id:
+            raise ValueError("An artifact cannot be its own parent")
+        return self
+
+    @property
+    def ref(self) -> str:
+        return f"@{self.id[:8]}"
+
+
+class Artifact(Execution[Procedure, Result]):
+    @model_validator(mode="after")
+    def verify_runs(self) -> Self:
+        configs = self.procedure.configurations()
+        for config, run in zip(configs, self.result.runs, strict=True):
+            rows = reports(run)
+            if any((not r.queries) != (self.metadata.omitted_queries is not None) for r in rows):
+                raise ValueError("Inconsistent query detail for this artifact")
+            if (
+                run.run is None
+                or run.run.config != config
+                or run.run.strategies != self.procedure.strategies
+                or run.run.query_limit != self.procedure.query_limit
+                or [r.strategy for r in rows] != self.procedure.strategies
+                or any(r.config != config for r in rows)
+            ):
+                raise ValueError("Stored results do not match the procedure")
+        return self
+
+
+class IndexArtifact(Execution[IndexProcedure, IndexResult]):
+    @model_validator(mode="after")
+    def verify_measurements(self) -> Self:
+        p = self.procedure
+        if any(
+            (r.rows, r.queries, r.seed, r.k, r.dimensions)
+            != (p.rows, p.queries, p.seed, p.k, p.dimensions)
+            or r.clients not in (1, p.clients)
+            or (p.skip_hnsw and r.method == "hnsw")
+            for r in self.result.measurements
+        ):
+            raise ValueError("Index measurements do not match procedure")
+        return self
+
+
+type AnyArtifact = Artifact | IndexArtifact
+
+
+def load_artifact(path: Path) -> AnyArtifact:
+    return TypeAdapter(AnyArtifact).validate_json(path.read_bytes())
+
+
+def retrieval_results(artifact: AnyArtifact) -> list[Run]:
+    if isinstance(artifact, IndexArtifact):
+        raise ValueError("Index results require get metrics or get result")
+    if artifact.metadata.omitted_queries:
+        raise ValueError("Published summary omits queries. Replay first for query-level analysis.")
+    return artifact.result.runs
+
+
+def load_results(path: Path) -> list[Run]:
+    """Accept versioned artifacts, original single reports, comparisons and sweep arrays."""
+    data = path.read_bytes()
+    if data.lstrip().startswith(b"["):
+        return TypeAdapter(Annotated[list[Run], Field(min_length=1)]).validate_json(data)
+    result = TypeAdapter(AnyArtifact | Run).validate_json(data)
+    if isinstance(result, (Artifact, IndexArtifact)):
+        return retrieval_results(result)
+    return [result]

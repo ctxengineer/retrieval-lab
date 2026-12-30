@@ -1,7 +1,0 @@
-name: ci
-documents: documents
-dataset: questions.jsonl
-strategies: [bm25, vector, hybrid, rerank]
-top_k: 2
-candidate_count: 4
-rerank_count: 3

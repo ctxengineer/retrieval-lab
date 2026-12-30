@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "id": "41f3cd76c1102b72468f7af100ee77fb",
+  "procedure_id": "0edda9b21f5dd4c4137e8ef7de604f8b953d68bc59295fc2c099167cb5dfd1d9",
+  "procedure": {
+    "top_k": 5,
+    "chunking": "fixed",
+    "chunk_size": 256,
+    "overlap": 0,
+    "candidate_count": 50,
+    "rerank_count": 30,
+    "rrf_k": 10,
+    "bm25_k1": 1.5,
+    "bm25_b": 0.75,
+    "seed": 42,
+    "bootstrap_samples": 2000,
+    "command": "run",
+    "name": "scifact-k10",
+    "dataset": "scifact",
+    "strategies": [
+      "hybrid"
+    ],
+    "sweep": {}
+  },
+  "result": {
+    "runs": [
+      {
+        "schema_version": 1,
+        "created_at": "2026-12-17T11:40:13.371748Z",
+        "strategy": "hybrid",
+        "config": {
+          "top_k": 5,
+          "chunking": "fixed",
+          "chunk_size": 256,
+          "overlap": 0,
+          "candidate_count": 50,
+          "rerank_count": 30,
+          "rrf_k": 10,
+          "bm25_k1": 1.5,
+          "bm25_b": 0.75,
+          "seed": 42,
+          "bootstrap_samples": 2000
+        },
+        "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+        "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
+        "document_count": 5183,
+        "chunk_count": 6662,
+        "metrics": {
+          "recall": 0.7035555555555555,
+          "mrr": 0.5985555555555555,
+          "ndcg": 0.6170716351925994
+        },
+        "queries": [],
+        "performance": {
+          "p50_ms": 32.515438040718436,
+          "p95_ms": 36.92704206332564,
+          "index_ms": 769.4835008587688,
+          "embeddings": {
+            "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+            "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+            "device": "cpu",
+            "load_ms": 2978.390916949138,
+            "encoded": 0,
+            "cached": 6660,
+            "index_tokens": 0,
+            "query_tokens": 6868
+          },
+          "stages": {
+            "bm25": {
+              "p50_ms": 7.039958494715393,
+              "p95_ms": 8.582792012020946
+            },
+            "vector": {
+              "p50_ms": 25.36418742965907,
+              "p95_ms": 28.903292026370764
+            },
+            "fusion": {
+              "p50_ms": 0.19137503113597631,
+              "p95_ms": 0.24229194968938828
+            }
+          }
+        },
+        "confidence_95": {
+          "recall": {
+            "low": 0.6507722222222222,
+            "high": 0.754390277777778
+          },
+          "mrr": {
+            "low": 0.5481611111111111,
+            "high": 0.6492791666666667
+          },
+          "ndcg": {
+            "low": 0.5677559394352913,
+            "high": 0.6675747950974212
+          }
+        },
+        "run": {
+          "id": "6b2badebc616",
+          "name": "scifact-k10",
+          "created_at": "2026-12-17T11:39:58.286344Z",
+          "strategies": [
+            "hybrid"
+          ],
+          "config": {
+            "top_k": 5,
+            "chunking": "fixed",
+            "chunk_size": 256,
+            "overlap": 0,
+            "candidate_count": 50,
+            "rerank_count": 30,
+            "rrf_k": 10,
+            "bm25_k1": 1.5,
+            "bm25_b": 0.75,
+            "seed": 42,
+            "bootstrap_samples": 2000
+          },
+          "environment": {
+            "system": "Darwin",
+            "machine": "arm64",
+            "logical_cpus": 10,
+            "python": "3.13.18",
+            "versions": {
+              "retrieval-lab": "0.1.0",
+              "numpy": "2.5.5",
+              "bm25s": "0.3.17",
+              "torch": "2.15.0",
+              "sentence-transformers": "6.3.0",
+              "pgvector": "0.5.1"
+            },
+            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+            "git_dirty": true
+          },
+          "dataset": "scifact",
+          "elapsed_s": 15.099716832861304,
+          "cpu_s": 10.358964,
+          "process_peak_rss_mib": 601.09375,
+          "embedding_tokens": 6868
+        }
+      }
+    ]
+  },
+  "metadata": {
+    "created_at": "2026-12-17T11:39:58.286344Z",
+    "environment": {
+      "system": "Darwin",
+      "machine": "arm64",
+      "logical_cpus": 10,
+      "python": "3.13.18",
+      "versions": {
+        "retrieval-lab": "0.1.0",
+        "numpy": "2.5.5",
+        "bm25s": "0.3.17",
+        "torch": "2.15.0",
+        "sentence-transformers": "6.3.0",
+        "pgvector": "0.5.1"
+      },
+      "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+      "git_dirty": true
+    },
+    "source_sha256": "41f3cd76c1102b72468f7af100ee77fb167dcaf5785a8c33246fc4ce84d68cf2",
+    "omitted_queries": 300,
+    "threads": {
+      "OMP_NUM_THREADS": "6",
+      "MKL_NUM_THREADS": "6",
+      "OPENBLAS_NUM_THREADS": "1",
+      "TOKENIZERS_PARALLELISM": "false"
+    }
+  }
+}

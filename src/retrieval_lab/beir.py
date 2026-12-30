@@ -76,3 +76,7 @@ def load(name: Collection, split: str) -> tuple[list[Document], list[Question]]:
                 for row in map(json.loads, corpus)
             ]
     return documents, questions
+
+
+def datasets() -> dict[str, list[str]]:
+    return {name: sorted(splits) for name, splits in _SPLITS.items()}

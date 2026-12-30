@@ -1,1 +1,2 @@
-docs/index.html linguist-generated=true
+experiments/retrieval-strategies/results/index.html linguist-generated=true
+experiments/*/results/*.json linguist-generated=true

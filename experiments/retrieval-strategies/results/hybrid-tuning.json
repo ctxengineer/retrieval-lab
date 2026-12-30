@@ -1,0 +1,1084 @@
+{
+  "schema_version": 1,
+  "id": "850d14096be61273f83dcc3ad460c5d3",
+  "procedure_id": "d83e4f8e9be0c6a7fd785ab8733f9bac549c5233380521b24fdeba1c157134fa",
+  "procedure": {
+    "top_k": 5,
+    "chunking": "fixed",
+    "chunk_size": 256,
+    "overlap": 0,
+    "candidate_count": 50,
+    "rerank_count": 30,
+    "rrf_k": 60,
+    "bm25_k1": 1.5,
+    "bm25_b": 0.75,
+    "seed": 42,
+    "bootstrap_samples": 2000,
+    "command": "run",
+    "name": "fusion",
+    "dataset": "scifact:train",
+    "strategies": [
+      "hybrid"
+    ],
+    "sweep": {
+      "candidate_count": [
+        10,
+        50,
+        100
+      ],
+      "rrf_k": [
+        10,
+        60,
+        100
+      ]
+    }
+  },
+  "result": {
+    "runs": [
+      {
+        "schema_version": 1,
+        "created_at": "2026-12-17T11:11:46.455505Z",
+        "strategy": "hybrid",
+        "config": {
+          "top_k": 5,
+          "chunking": "fixed",
+          "chunk_size": 256,
+          "overlap": 0,
+          "candidate_count": 10,
+          "rerank_count": 30,
+          "rrf_k": 10,
+          "bm25_k1": 1.5,
+          "bm25_b": 0.75,
+          "seed": 42,
+          "bootstrap_samples": 2000
+        },
+        "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+        "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+        "document_count": 5183,
+        "chunk_count": 6662,
+        "metrics": {
+          "recall": 0.7496703749484961,
+          "mrr": 0.6355170992995468,
+          "ndcg": 0.658013404332842
+        },
+        "queries": [],
+        "performance": {
+          "p50_ms": 30.26287490502,
+          "p95_ms": 36.71045904047787,
+          "index_ms": 751.3522498775274,
+          "embeddings": {
+            "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+            "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+            "device": "cpu",
+            "load_ms": 3344.916082918644,
+            "encoded": 0,
+            "cached": 6660,
+            "index_tokens": 0,
+            "query_tokens": 18050
+          },
+          "stages": {
+            "bm25": {
+              "p50_ms": 7.221041945740581,
+              "p95_ms": 9.046916849911213
+            },
+            "vector": {
+              "p50_ms": 22.969082929193974,
+              "p95_ms": 26.244499953463674
+            },
+            "fusion": {
+              "p50_ms": 0.05079200491309166,
+              "p95_ms": 0.06516603752970695
+            }
+          }
+        },
+        "confidence_95": {
+          "recall": {
+            "low": 0.7211320560362587,
+            "high": 0.7792959414915533
+          },
+          "mrr": {
+            "low": 0.60628296250515,
+            "high": 0.6645714874330447
+          },
+          "ndcg": {
+            "low": 0.6299705251004462,
+            "high": 0.6859358537116846
+          }
+        },
+        "run": {
+          "id": "d6cfbbb5ce05",
+          "name": "fusion-001",
+          "created_at": "2026-12-17T11:11:14.134640Z",
+          "strategies": [
+            "hybrid"
+          ],
+          "config": {
+            "top_k": 5,
+            "chunking": "fixed",
+            "chunk_size": 256,
+            "overlap": 0,
+            "candidate_count": 10,
+            "rerank_count": 30,
+            "rrf_k": 10,
+            "bm25_k1": 1.5,
+            "bm25_b": 0.75,
+            "seed": 42,
+            "bootstrap_samples": 2000
+          },
+          "environment": {
+            "system": "Darwin",
+            "machine": "arm64",
+            "logical_cpus": 10,
+            "python": "3.13.18",
+            "versions": {
+              "retrieval-lab": "0.1.0",
+              "numpy": "2.5.5",
+              "bm25s": "0.3.17",
+              "torch": "2.15.0",
+              "sentence-transformers": "6.3.0",
+              "pgvector": "0.5.1"
+            },
+            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+            "git_dirty": true
+          },
+          "dataset": "scifact:train",
+          "elapsed_s": 32.3548377500847,
+          "cpu_s": 21.287495,
+          "process_peak_rss_mib": 618.578125,
+          "embedding_tokens": 18050
+        }
+      },
+      {
+        "schema_version": 1,
+        "created_at": "2026-12-17T11:12:16.522321Z",
+        "strategy": "hybrid",
+        "config": {
+          "top_k": 5,
+          "chunking": "fixed",
+          "chunk_size": 256,
+          "overlap": 0,
+          "candidate_count": 10,
+          "rerank_count": 30,
+          "rrf_k": 60,
+          "bm25_k1": 1.5,
+          "bm25_b": 0.75,
+          "seed": 42,
+          "bootstrap_samples": 2000
+        },
+        "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+        "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+        "document_count": 5183,
+        "chunk_count": 6662,
+        "metrics": {
+          "recall": 0.7484342810053565,
+          "mrr": 0.6344046147507211,
+          "ndcg": 0.6570443040522209
+        },
+        "queries": [],
+        "performance": {
+          "p50_ms": 31.395499827340245,
+          "p95_ms": 37.740624975413084,
+          "index_ms": 734.9960010033101,
+          "embeddings": {
+            "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+            "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+            "device": "cpu",
+            "load_ms": 43.262500083073974,
+            "encoded": 0,
+            "cached": 6660,
+            "index_tokens": 0,
+            "query_tokens": 18050
+          },
+          "stages": {
+            "bm25": {
+              "p50_ms": 8.313459111377597,
+              "p95_ms": 11.063042096793652
+            },
+            "vector": {
+              "p50_ms": 23.02404190413654,
+              "p95_ms": 25.96691600047052
+            },
+            "fusion": {
+              "p50_ms": 0.05295802839100361,
+              "p95_ms": 0.06566685624420643
+            }
+          }
+        },
+        "confidence_95": {
+          "recall": {
+            "low": 0.7197151833539349,
+            "high": 0.7776982900700452
+          },
+          "mrr": {
+            "low": 0.6051277297074573,
+            "high": 0.6636047589616809
+          },
+          "ndcg": {
+            "low": 0.6285093825271472,
+            "high": 0.6851157380852163
+          }
+        },
+        "run": {
+          "id": "7482436d70d9",
+          "name": "fusion-002",
+          "created_at": "2026-12-17T11:11:46.568778Z",
+          "strategies": [
+            "hybrid"
+          ],
+          "config": {
+            "top_k": 5,
+            "chunking": "fixed",
+            "chunk_size": 256,
+            "overlap": 0,
+            "candidate_count": 10,
+            "rerank_count": 30,
+            "rrf_k": 60,
+            "bm25_k1": 1.5,
+            "bm25_b": 0.75,
+            "seed": 42,
+            "bootstrap_samples": 2000
+          },
+          "environment": {
+            "system": "Darwin",
+            "machine": "arm64",
+            "logical_cpus": 10,
+            "python": "3.13.18",
+            "versions": {
+              "retrieval-lab": "0.1.0",
+              "numpy": "2.5.5",
+              "bm25s": "0.3.17",
+              "torch": "2.15.0",
+              "sentence-transformers": "6.3.0",
+              "pgvector": "0.5.1"
+            },
+            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+            "git_dirty": true
+          },
+          "dataset": "scifact:train",
+          "elapsed_s": 29.99033720884472,
+          "cpu_s": 19.328525,
+          "process_peak_rss_mib": 726.96875,
+          "embedding_tokens": 18050
+        }
+      },
+      {
+        "schema_version": 1,
+        "created_at": "2026-12-17T11:12:47.263158Z",
+        "strategy": "hybrid",
+        "config": {
+          "top_k": 5,
+          "chunking": "fixed",
+          "chunk_size": 256,
+          "overlap": 0,
+          "candidate_count": 10,
+          "rerank_count": 30,
+          "rrf_k": 100,
+          "bm25_k1": 1.5,
+          "bm25_b": 0.75,
+          "seed": 42,
+          "bootstrap_samples": 2000
+        },
+        "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+        "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+        "document_count": 5183,
+        "chunk_count": 6662,
+        "metrics": {
+          "recall": 0.7484342810053565,
+          "mrr": 0.6344046147507211,
+          "ndcg": 0.6570443040522209
+        },
+        "queries": [],
+        "performance": {
+          "p50_ms": 31.73445793800056,
+          "p95_ms": 38.07687503285706,
+          "index_ms": 824.0053339395672,
+          "embeddings": {
+            "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+            "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+            "device": "cpu",
+            "load_ms": 42.82833286561072,
+            "encoded": 0,
+            "cached": 6660,
+            "index_tokens": 0,
+            "query_tokens": 18050
+          },
+          "stages": {
+            "bm25": {
+              "p50_ms": 8.30154214054346,
+              "p95_ms": 10.941707994788885
+            },
+            "vector": {
+              "p50_ms": 23.418375058099627,
+              "p95_ms": 27.22462499514222
+            },
+            "fusion": {
+              "p50_ms": 0.052833929657936096,
+              "p95_ms": 0.06495811976492405
+            }
+          }
+        },
+        "confidence_95": {
+          "recall": {
+            "low": 0.7197151833539349,
+            "high": 0.7776982900700452
+          },
+          "mrr": {
+            "low": 0.6051277297074573,
+            "high": 0.6636047589616809
+          },
+          "ndcg": {
+            "low": 0.6285093825271472,
+            "high": 0.6851157380852163
+          }
+        },
+        "run": {
+          "id": "da8b963ce5e7",
+          "name": "fusion-003",
+          "created_at": "2026-12-17T11:12:16.658064Z",
+          "strategies": [
+            "hybrid"
+          ],
+          "config": {
+            "top_k": 5,
+            "chunking": "fixed",
+            "chunk_size": 256,
+            "overlap": 0,
+            "candidate_count": 10,
+            "rerank_count": 30,
+            "rrf_k": 100,
+            "bm25_k1": 1.5,
+            "bm25_b": 0.75,
+            "seed": 42,
+            "bootstrap_samples": 2000
+          },
+          "environment": {
+            "system": "Darwin",
+            "machine": "arm64",
+            "logical_cpus": 10,
+            "python": "3.13.18",
+            "versions": {
+              "retrieval-lab": "0.1.0",
+              "numpy": "2.5.5",
+              "bm25s": "0.3.17",
+              "torch": "2.15.0",
+              "sentence-transformers": "6.3.0",
+              "pgvector": "0.5.1"
+            },
+            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+            "git_dirty": true
+          },
+          "dataset": "scifact:train",
+          "elapsed_s": 30.64381245803088,
+          "cpu_s": 19.656131000000002,
+          "process_peak_rss_mib": 733.8125,
+          "embedding_tokens": 18050
+        }
+      },
+      {
+        "schema_version": 1,
+        "created_at": "2026-12-17T11:13:17.628928Z",
+        "strategy": "hybrid",
+        "config": {
+          "top_k": 5,
+          "chunking": "fixed",
+          "chunk_size": 256,
+          "overlap": 0,
+          "candidate_count": 50,
+          "rerank_count": 30,
+          "rrf_k": 10,
+          "bm25_k1": 1.5,
+          "bm25_b": 0.75,
+          "seed": 42,
+          "bootstrap_samples": 2000
+        },
+        "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+        "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+        "document_count": 5183,
+        "chunk_count": 6662,
+        "metrics": {
+          "recall": 0.7520807581376184,
+          "mrr": 0.6365677791512155,
+          "ndcg": 0.6609985293712682
+        },
+        "queries": [],
+        "performance": {
+          "p50_ms": 31.410958152264357,
+          "p95_ms": 37.29904210194945,
+          "index_ms": 725.5964162759483,
+          "embeddings": {
+            "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+            "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+            "device": "cpu",
+            "load_ms": 44.537290930747986,
+            "encoded": 0,
+            "cached": 6660,
+            "index_tokens": 0,
+            "query_tokens": 18050
+          },
+          "stages": {
+            "bm25": {
+              "p50_ms": 8.105667075142264,
+              "p95_ms": 10.50304202362895
+            },
+            "vector": {
+              "p50_ms": 23.112792056053877,
+              "p95_ms": 26.44466608762741
+            },
+            "fusion": {
+              "p50_ms": 0.20537502132356167,
+              "p95_ms": 0.24391594342887402
+            }
+          }
+        },
+        "confidence_95": {
+          "recall": {
+            "low": 0.7232354758961681,
+            "high": 0.7821384425216313
+          },
+          "mrr": {
+            "low": 0.6066743922538108,
+            "high": 0.6661402966625459
+          },
+          "ndcg": {
+            "low": 0.6324959431157295,
+            "high": 0.6902303016122526
+          }
+        },
+        "run": {
+          "id": "529663c1f8c1",
+          "name": "fusion-004",
+          "created_at": "2026-12-17T11:12:47.388237Z",
+          "strategies": [
+            "hybrid"
+          ],
+          "config": {
+            "top_k": 5,
+            "chunking": "fixed",
+            "chunk_size": 256,
+            "overlap": 0,
+            "candidate_count": 50,
+            "rerank_count": 30,
+            "rrf_k": 10,
+            "bm25_k1": 1.5,
+            "bm25_b": 0.75,
+            "seed": 42,
+            "bootstrap_samples": 2000
+          },
+          "environment": {
+            "system": "Darwin",
+            "machine": "arm64",
+            "logical_cpus": 10,
+            "python": "3.13.18",
+            "versions": {
+              "retrieval-lab": "0.1.0",
+              "numpy": "2.5.5",
+              "bm25s": "0.3.17",
+              "torch": "2.15.0",
+              "sentence-transformers": "6.3.0",
+              "pgvector": "0.5.1"
+            },
+            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+            "git_dirty": true
+          },
+          "dataset": "scifact:train",
+          "elapsed_s": 30.275665500201285,
+          "cpu_s": 19.52355,
+          "process_peak_rss_mib": 733.8125,
+          "embedding_tokens": 18050
+        }
+      },
+      {
+        "schema_version": 1,
+        "created_at": "2026-12-17T11:13:47.933736Z",
+        "strategy": "hybrid",
+        "config": {
+          "top_k": 5,
+          "chunking": "fixed",
+          "chunk_size": 256,
+          "overlap": 0,
+          "candidate_count": 50,
+          "rerank_count": 30,
+          "rrf_k": 60,
+          "bm25_k1": 1.5,
+          "bm25_b": 0.75,
+          "seed": 42,
+          "bootstrap_samples": 2000
+        },
+        "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+        "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+        "document_count": 5183,
+        "chunk_count": 6662,
+        "metrics": {
+          "recall": 0.7220642768850433,
+          "mrr": 0.6233003708281829,
+          "ndcg": 0.6428102772109854
+        },
+        "queries": [],
+        "performance": {
+          "p50_ms": 31.427833950147033,
+          "p95_ms": 37.226540967822075,
+          "index_ms": 740.8744590356946,
+          "embeddings": {
+            "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+            "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+            "device": "cpu",
+            "load_ms": 43.302041944116354,
+            "encoded": 0,
+            "cached": 6660,
+            "index_tokens": 0,
+            "query_tokens": 18050
+          },
+          "stages": {
+            "bm25": {
+              "p50_ms": 7.9981249291449785,
+              "p95_ms": 10.212583001703024
+            },
+            "vector": {
+              "p50_ms": 23.28120800666511,
+              "p95_ms": 26.80250001139939
+            },
+            "fusion": {
+              "p50_ms": 0.20279083400964737,
+              "p95_ms": 0.24554203264415264
+            }
+          }
+        },
+        "confidence_95": {
+          "recall": {
+            "low": 0.6914864029666252,
+            "high": 0.7519406674907293
+          },
+          "mrr": {
+            "low": 0.593653687680263,
+            "high": 0.6533616604861966
+          },
+          "ndcg": {
+            "low": 0.6143585249022131,
+            "high": 0.672223051322023
+          }
+        },
+        "run": {
+          "id": "2abe132e1a63",
+          "name": "fusion-005",
+          "created_at": "2026-12-17T11:13:17.770592Z",
+          "strategies": [
+            "hybrid"
+          ],
+          "config": {
+            "top_k": 5,
+            "chunking": "fixed",
+            "chunk_size": 256,
+            "overlap": 0,
+            "candidate_count": 50,
+            "rerank_count": 30,
+            "rrf_k": 60,
+            "bm25_k1": 1.5,
+            "bm25_b": 0.75,
+            "seed": 42,
+            "bootstrap_samples": 2000
+          },
+          "environment": {
+            "system": "Darwin",
+            "machine": "arm64",
+            "logical_cpus": 10,
+            "python": "3.13.18",
+            "versions": {
+              "retrieval-lab": "0.1.0",
+              "numpy": "2.5.5",
+              "bm25s": "0.3.17",
+              "torch": "2.15.0",
+              "sentence-transformers": "6.3.0",
+              "pgvector": "0.5.1"
+            },
+            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+            "git_dirty": true
+          },
+          "dataset": "scifact:train",
+          "elapsed_s": 30.199506625067443,
+          "cpu_s": 19.35173800000001,
+          "process_peak_rss_mib": 733.8125,
+          "embedding_tokens": 18050
+        }
+      },
+      {
+        "schema_version": 1,
+        "created_at": "2026-12-17T11:14:18.230209Z",
+        "strategy": "hybrid",
+        "config": {
+          "top_k": 5,
+          "chunking": "fixed",
+          "chunk_size": 256,
+          "overlap": 0,
+          "candidate_count": 50,
+          "rerank_count": 30,
+          "rrf_k": 100,
+          "bm25_k1": 1.5,
+          "bm25_b": 0.75,
+          "seed": 42,
+          "bootstrap_samples": 2000
+        },
+        "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+        "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+        "document_count": 5183,
+        "chunk_count": 6662,
+        "metrics": {
+          "recall": 0.7220642768850433,
+          "mrr": 0.6226205191594562,
+          "ndcg": 0.6422999014418045
+        },
+        "queries": [],
+        "performance": {
+          "p50_ms": 31.137916957959533,
+          "p95_ms": 36.60937515087426,
+          "index_ms": 910.2584987413138,
+          "embeddings": {
+            "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+            "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+            "device": "cpu",
+            "load_ms": 43.114583007991314,
+            "encoded": 0,
+            "cached": 6660,
+            "index_tokens": 0,
+            "query_tokens": 18050
+          },
+          "stages": {
+            "bm25": {
+              "p50_ms": 7.793665863573551,
+              "p95_ms": 9.922624798491597
+            },
+            "vector": {
+              "p50_ms": 23.205666104331613,
+              "p95_ms": 26.5452079474926
+            },
+            "fusion": {
+              "p50_ms": 0.1994171179831028,
+              "p95_ms": 0.24729198776185513
+            }
+          }
+        },
+        "confidence_95": {
+          "recall": {
+            "low": 0.6914864029666252,
+            "high": 0.7519406674907293
+          },
+          "mrr": {
+            "low": 0.5934579728059328,
+            "high": 0.6526601771734649
+          },
+          "ndcg": {
+            "low": 0.6137252632810103,
+            "high": 0.67174942579309
+          }
+        },
+        "run": {
+          "id": "d2b30ddcb861",
+          "name": "fusion-006",
+          "created_at": "2026-12-17T11:13:48.059118Z",
+          "strategies": [
+            "hybrid"
+          ],
+          "config": {
+            "top_k": 5,
+            "chunking": "fixed",
+            "chunk_size": 256,
+            "overlap": 0,
+            "candidate_count": 50,
+            "rerank_count": 30,
+            "rrf_k": 100,
+            "bm25_k1": 1.5,
+            "bm25_b": 0.75,
+            "seed": 42,
+            "bootstrap_samples": 2000
+          },
+          "environment": {
+            "system": "Darwin",
+            "machine": "arm64",
+            "logical_cpus": 10,
+            "python": "3.13.18",
+            "versions": {
+              "retrieval-lab": "0.1.0",
+              "numpy": "2.5.5",
+              "bm25s": "0.3.17",
+              "torch": "2.15.0",
+              "sentence-transformers": "6.3.0",
+              "pgvector": "0.5.1"
+            },
+            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+            "git_dirty": true
+          },
+          "dataset": "scifact:train",
+          "elapsed_s": 30.205349375028163,
+          "cpu_s": 19.37633600000001,
+          "process_peak_rss_mib": 733.8125,
+          "embedding_tokens": 18050
+        }
+      },
+      {
+        "schema_version": 1,
+        "created_at": "2026-12-17T11:14:49.799698Z",
+        "strategy": "hybrid",
+        "config": {
+          "top_k": 5,
+          "chunking": "fixed",
+          "chunk_size": 256,
+          "overlap": 0,
+          "candidate_count": 100,
+          "rerank_count": 30,
+          "rrf_k": 10,
+          "bm25_k1": 1.5,
+          "bm25_b": 0.75,
+          "seed": 42,
+          "bootstrap_samples": 2000
+        },
+        "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+        "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+        "document_count": 5183,
+        "chunk_count": 6662,
+        "metrics": {
+          "recall": 0.7480634528224145,
+          "mrr": 0.6354140914709517,
+          "ndcg": 0.6590751651658323
+        },
+        "queries": [],
+        "performance": {
+          "p50_ms": 32.203041948378086,
+          "p95_ms": 42.29908296838403,
+          "index_ms": 758.3853751420975,
+          "embeddings": {
+            "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+            "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+            "device": "cpu",
+            "load_ms": 46.76016699522734,
+            "encoded": 0,
+            "cached": 6660,
+            "index_tokens": 0,
+            "query_tokens": 18050
+          },
+          "stages": {
+            "bm25": {
+              "p50_ms": 7.9109580256044865,
+              "p95_ms": 11.290499940514565
+            },
+            "vector": {
+              "p50_ms": 23.823749972507358,
+              "p95_ms": 28.764375019818544
+            },
+            "fusion": {
+              "p50_ms": 0.3824171144515276,
+              "p95_ms": 0.4786248318850994
+            }
+          }
+        },
+        "confidence_95": {
+          "recall": {
+            "low": 0.7182710135970334,
+            "high": 0.7789658014009064
+          },
+          "mrr": {
+            "low": 0.6053661928306547,
+            "high": 0.664854758961681
+          },
+          "ndcg": {
+            "low": 0.6301269238111364,
+            "high": 0.6884703859415496
+          }
+        },
+        "run": {
+          "id": "66334fca71ac",
+          "name": "fusion-007",
+          "created_at": "2026-12-17T11:14:18.359252Z",
+          "strategies": [
+            "hybrid"
+          ],
+          "config": {
+            "top_k": 5,
+            "chunking": "fixed",
+            "chunk_size": 256,
+            "overlap": 0,
+            "candidate_count": 100,
+            "rerank_count": 30,
+            "rrf_k": 10,
+            "bm25_k1": 1.5,
+            "bm25_b": 0.75,
+            "seed": 42,
+            "bootstrap_samples": 2000
+          },
+          "environment": {
+            "system": "Darwin",
+            "machine": "arm64",
+            "logical_cpus": 10,
+            "python": "3.13.18",
+            "versions": {
+              "retrieval-lab": "0.1.0",
+              "numpy": "2.5.5",
+              "bm25s": "0.3.17",
+              "torch": "2.15.0",
+              "sentence-transformers": "6.3.0",
+              "pgvector": "0.5.1"
+            },
+            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+            "git_dirty": true
+          },
+          "dataset": "scifact:train",
+          "elapsed_s": 31.476126791909337,
+          "cpu_s": 20.189296999999996,
+          "process_peak_rss_mib": 733.8125,
+          "embedding_tokens": 18050
+        }
+      },
+      {
+        "schema_version": 1,
+        "created_at": "2026-12-17T11:15:20.535357Z",
+        "strategy": "hybrid",
+        "config": {
+          "top_k": 5,
+          "chunking": "fixed",
+          "chunk_size": 256,
+          "overlap": 0,
+          "candidate_count": 100,
+          "rerank_count": 30,
+          "rrf_k": 60,
+          "bm25_k1": 1.5,
+          "bm25_b": 0.75,
+          "seed": 42,
+          "bootstrap_samples": 2000
+        },
+        "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+        "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+        "document_count": 5183,
+        "chunk_count": 6662,
+        "metrics": {
+          "recall": 0.7245364647713226,
+          "mrr": 0.6240008240626288,
+          "ndcg": 0.6437796963732247
+        },
+        "queries": [],
+        "performance": {
+          "p50_ms": 31.510666012763977,
+          "p95_ms": 37.96920902095735,
+          "index_ms": 745.2310840599239,
+          "embeddings": {
+            "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+            "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+            "device": "cpu",
+            "load_ms": 50.121374893933535,
+            "encoded": 0,
+            "cached": 6660,
+            "index_tokens": 0,
+            "query_tokens": 18050
+          },
+          "stages": {
+            "bm25": {
+              "p50_ms": 7.7483749482780695,
+              "p95_ms": 9.902458172291517
+            },
+            "vector": {
+              "p50_ms": 23.415458155795932,
+              "p95_ms": 27.22845901735127
+            },
+            "fusion": {
+              "p50_ms": 0.3768329042941332,
+              "p95_ms": 0.45883399434387684
+            }
+          }
+        },
+        "confidence_95": {
+          "recall": {
+            "low": 0.6945611866501855,
+            "high": 0.7542104449938194
+          },
+          "mrr": {
+            "low": 0.5942506180469712,
+            "high": 0.6534868149979395
+          },
+          "ndcg": {
+            "low": 0.6144660688527203,
+            "high": 0.6726912980089461
+          }
+        },
+        "run": {
+          "id": "8b9956e836b2",
+          "name": "fusion-008",
+          "created_at": "2026-12-17T11:14:49.933405Z",
+          "strategies": [
+            "hybrid"
+          ],
+          "config": {
+            "top_k": 5,
+            "chunking": "fixed",
+            "chunk_size": 256,
+            "overlap": 0,
+            "candidate_count": 100,
+            "rerank_count": 30,
+            "rrf_k": 60,
+            "bm25_k1": 1.5,
+            "bm25_b": 0.75,
+            "seed": 42,
+            "bootstrap_samples": 2000
+          },
+          "environment": {
+            "system": "Darwin",
+            "machine": "arm64",
+            "logical_cpus": 10,
+            "python": "3.13.18",
+            "versions": {
+              "retrieval-lab": "0.1.0",
+              "numpy": "2.5.5",
+              "bm25s": "0.3.17",
+              "torch": "2.15.0",
+              "sentence-transformers": "6.3.0",
+              "pgvector": "0.5.1"
+            },
+            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+            "git_dirty": true
+          },
+          "dataset": "scifact:train",
+          "elapsed_s": 30.635952458018437,
+          "cpu_s": 19.64934199999999,
+          "process_peak_rss_mib": 733.8125,
+          "embedding_tokens": 18050
+        }
+      },
+      {
+        "schema_version": 1,
+        "created_at": "2026-12-17T11:15:51.551943Z",
+        "strategy": "hybrid",
+        "config": {
+          "top_k": 5,
+          "chunking": "fixed",
+          "chunk_size": 256,
+          "overlap": 0,
+          "candidate_count": 100,
+          "rerank_count": 30,
+          "rrf_k": 100,
+          "bm25_k1": 1.5,
+          "bm25_b": 0.75,
+          "seed": 42,
+          "bootstrap_samples": 2000
+        },
+        "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+        "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+        "document_count": 5183,
+        "chunk_count": 6662,
+        "metrics": {
+          "recall": 0.7208281829419035,
+          "mrr": 0.6224557066337042,
+          "ndcg": 0.641726420822361
+        },
+        "queries": [],
+        "performance": {
+          "p50_ms": 31.88837505877018,
+          "p95_ms": 37.34299982897937,
+          "index_ms": 719.5915828924626,
+          "embeddings": {
+            "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+            "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
+            "device": "cpu",
+            "load_ms": 47.738832887262106,
+            "encoded": 0,
+            "cached": 6660,
+            "index_tokens": 0,
+            "query_tokens": 18050
+          },
+          "stages": {
+            "bm25": {
+              "p50_ms": 7.903208024799824,
+              "p95_ms": 10.212125023826957
+            },
+            "vector": {
+              "p50_ms": 23.616040823981166,
+              "p95_ms": 27.486957842484117
+            },
+            "fusion": {
+              "p50_ms": 0.3799579571932554,
+              "p95_ms": 0.46237511560320854
+            }
+          }
+        },
+        "confidence_95": {
+          "recall": {
+            "low": 0.6899438607334156,
+            "high": 0.7514245982694683
+          },
+          "mrr": {
+            "low": 0.5927394932014829,
+            "high": 0.6521023897816229
+          },
+          "ndcg": {
+            "low": 0.6119637362442936,
+            "high": 0.6706500034774875
+          }
+        },
+        "run": {
+          "id": "cbc83c7e188d",
+          "name": "fusion-009",
+          "created_at": "2026-12-17T11:15:20.670525Z",
+          "strategies": [
+            "hybrid"
+          ],
+          "config": {
+            "top_k": 5,
+            "chunking": "fixed",
+            "chunk_size": 256,
+            "overlap": 0,
+            "candidate_count": 100,
+            "rerank_count": 30,
+            "rrf_k": 100,
+            "bm25_k1": 1.5,
+            "bm25_b": 0.75,
+            "seed": 42,
+            "bootstrap_samples": 2000
+          },
+          "environment": {
+            "system": "Darwin",
+            "machine": "arm64",
+            "logical_cpus": 10,
+            "python": "3.13.18",
+            "versions": {
+              "retrieval-lab": "0.1.0",
+              "numpy": "2.5.5",
+              "bm25s": "0.3.17",
+              "torch": "2.15.0",
+              "sentence-transformers": "6.3.0",
+              "pgvector": "0.5.1"
+            },
+            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+            "git_dirty": true
+          },
+          "dataset": "scifact:train",
+          "elapsed_s": 30.915772374952212,
+          "cpu_s": 19.859429000000006,
+          "process_peak_rss_mib": 733.8125,
+          "embedding_tokens": 18050
+        }
+      }
+    ]
+  },
+  "metadata": {
+    "created_at": "2026-12-17T11:11:14.134640Z",
+    "environment": {
+      "system": "Darwin",
+      "machine": "arm64",
+      "logical_cpus": 10,
+      "python": "3.13.18",
+      "versions": {
+        "retrieval-lab": "0.1.0",
+        "numpy": "2.5.5",
+        "bm25s": "0.3.17",
+        "torch": "2.15.0",
+        "sentence-transformers": "6.3.0",
+        "pgvector": "0.5.1"
+      },
+      "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
+      "git_dirty": true
+    },
+    "source_sha256": "850d14096be61273f83dcc3ad460c5d37dcaf6495d22e75ca66d199b0fd42bed",
+    "omitted_queries": 809,
+    "threads": {
+      "OMP_NUM_THREADS": "6",
+      "MKL_NUM_THREADS": "6",
+      "OPENBLAS_NUM_THREADS": "1",
+      "TOKENIZERS_PARALLELISM": "false"
+    }
+  }
+}

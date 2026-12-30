@@ -1,8 +1,0 @@
-name: scifact-k10
-dataset: scifact
-strategies: [hybrid]
-top_k: 5
-chunking: fixed
-chunk_size: 256
-candidate_count: 50
-rrf_k: 10

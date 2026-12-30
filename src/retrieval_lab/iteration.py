@@ -1,0 +1,83 @@
+"""Compare resolved settings and aggregate repeated measurements without pooling queries."""
+
+from collections.abc import Sequence
+from statistics import median
+
+from retrieval_lab.artifacts import AnyArtifact, Artifact, reports
+from retrieval_lab.models import Report
+
+
+def diff(before: AnyArtifact, after: AnyArtifact) -> dict[str, dict[str, object]]:
+    left = before.procedure.model_dump()
+    right = after.procedure.model_dump()
+    return {
+        k: {"before": left.get(k), "after": right.get(k)}
+        for k in sorted(left.keys() | right.keys())
+        if left.get(k) != right.get(k)
+    }
+
+
+def _models(row: Report) -> dict[str, tuple[str, str]]:
+    if not row.performance:
+        return {}
+    return {
+        m.model: (m.revision, m.device)
+        for m in (row.performance.embeddings, row.performance.reranker)
+        if m
+    }
+
+
+def _aggregate(rows: Sequence[Report]) -> dict[str, object]:
+    first = rows[0]
+    timings: list[float] = []
+    for row in rows:
+        if (
+            row.dataset_sha256 != first.dataset_sha256
+            or row.corpus_sha256 != first.corpus_sha256
+            or row.config != first.config
+            or row.strategy != first.strategy
+            or _models(row) != _models(first)
+            or not row.performance
+            or row.metrics != first.metrics
+            or [(q.question.id, q.metrics) for q in row.queries]
+            != [(q.question.id, q.metrics) for q in first.queries]
+        ):
+            raise ValueError("Cannot aggregate incompatible inputs, models or query measurements")
+        timings.append(row.performance.p95_ms)
+    return {
+        "strategy": first.strategy,
+        **first.metrics.model_dump(),
+        "p95_ms": median(timings),
+        "min_p95_ms": min(timings),
+        "max_p95_ms": max(timings),
+    }
+
+
+def summarize(artifacts: Sequence[Artifact]) -> dict[str, object]:
+    if not artifacts:
+        raise ValueError("No artifacts match this procedure")
+    first = artifacts[0]
+    if len({a.id for a in artifacts}) != len(artifacts):
+        raise ValueError("A trial may only be counted once")
+    if any(a.procedure_id != first.procedure_id for a in artifacts):
+        raise ValueError("Multiple procedures match. Supply a longer procedure fingerprint.")
+    if any(
+        a.metadata.environment != first.metadata.environment
+        or a.metadata.threads != first.metadata.threads
+        for a in artifacts
+    ):
+        raise ValueError("Incompatible execution environments or thread settings")
+    groups = zip(*(a.result.runs for a in artifacts), strict=True)
+    return {
+        "procedure_id": first.procedure_id,
+        "trials": len(artifacts),
+        "runs": [
+            {
+                "config": reports(group[0])[0].config.model_dump(),
+                "metrics": [
+                    _aggregate(rows) for rows in zip(*(reports(run) for run in group), strict=True)
+                ],
+            }
+            for group in groups
+        ],
+    }

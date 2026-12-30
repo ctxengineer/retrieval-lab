@@ -14,4 +14,3 @@ build/
 .env
 .retrieval-lab/
 experiments/*/results/*
-!experiments/*/results/.gitkeep

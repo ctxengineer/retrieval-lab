@@ -211,47 +211,60 @@ def test_offline_report_exports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 def test_new_experiment() -> None:
     directory = Path("experiments/my-study")
     cli("init", str(directory))
-    output = directory / "results/run.json"
-    cli("benchmark", str(directory), "--format", "json", "-o", str(output))
-    report = json.loads(output.read_bytes())
-    assert report["queries"][0]["hits"][0]["document_id"] == "controller"
-    config = directory / "config.yaml"
-    cli("benchmark", str(directory), "--config", str(config), exit_code=2)
-    cli("benchmark", str(directory), "--top-k", "2", exit_code=2)
-    config.write_text("custom configuration")
+    info = json.loads(cli("run", str(directory), "--json").stdout)
+    output = Path(info["artifact"])
+    assert output.parent == directory / "results"
+    report = sdk.load(output)[0]
+    assert isinstance(report, Report) and report.queries[0].hits[0].document_id == "controller"
+    original = output.read_bytes()
     cli("init", str(directory), exit_code=1)
-    assert config.read_text() == "custom configuration"
+    cli("report", info["ref"], "--format", "json", "-o", str(output), exit_code=2)
+    assert output.read_bytes() == original
 
 
-def test_yaml_sweep_and_paired_comparison(tmp_path: Path) -> None:
+def test_sweep_and_paired_comparison(tmp_path: Path) -> None:
     (tmp_path / "manual.md").write_text("# Alpha\n\nOne two. Three four.\n\n# Beta\n\nAlarm.")
     (tmp_path / "queries.jsonl").write_text(
         '{"id":"q","query":"alarm","relevance":{"manual":1}}\n'
         '{"id":"q2","query":"beta","relevance":{"manual":1}}'
     )
     cli("ingest", ".")
-    config = tmp_path / "experiments" / "sweep.yaml"
-    config.parent.mkdir()
-    config.write_text(
-        "name: split\ndataset: ../queries.jsonl\nquery_limit: 1\nhourly_usd: 3.60\n"
-        "sweep:\n  chunking: [fixed, recursive, section]\n  chunk_size: [4, 10]\n"
+    info = json.loads(
+        cli(
+            "run",
+            "queries.jsonl",
+            "--name",
+            "split",
+            "--query-limit",
+            "1",
+            "--hourly-usd",
+            "3.6",
+            "--sweep",
+            "chunking=fixed,recursive,section",
+            "--sweep",
+            "chunk_size=4,10",
+            "--json",
+        ).stdout
     )
-    cli("benchmark", "--config", str(config), "--format", "json", "-o", "sweep.json")
-    results = json.loads((tmp_path / "sweep.json").read_bytes())
-    assert len(list(csv.DictReader(sdk.export(sdk.load("sweep.json"), "csv").splitlines()))) == 6
+    results = json.loads(Path(info["artifact"]).read_bytes())["result"]["runs"]
+    assert (
+        len(list(csv.DictReader(sdk.export(sdk.load(info["artifact"]), "csv").splitlines()))) == 6
+    )
     assert [r["chunk_count"] for r in results] == [2, 1, 3, 1, 3, 2]
     assert all(len(r["queries"]) == 1 for r in results)
     assert all(r["run"]["query_limit"] == 1 and r["run"]["sampling_seed"] == 42 for r in results)
     assert len({r["dataset_sha256"] for r in results}) == 1
-    history = json.loads(cli("history", "--format", "json").stdout)
-    assert history == [r["run"] for r in reversed(results)]
+    history = json.loads(cli("history", "--workspace", "--format", "json").stdout)
+    assert [r["id"] for r in history] == [r["run"]["id"] for r in reversed(results)]
     assert history[0]["compute_usd"] == pytest.approx(history[0]["elapsed_s"] / 1000)
     assert history[0]["embedding_tokens"] == 0
     delta = json.loads(cli("compare", "split-001", history[0]["id"], "--format", "json").stdout)
     assert delta[0]["confidence_95"]["recall"] == {"low": 0, "high": 0}
-    config.write_text("dataset: ../queries.jsonl\nchunk_size: 3\nsweep:\n  overlap: [0, 3]\n")
-    assert "overlap" in cli("benchmark", "--config", str(config), exit_code=2).stderr
-    assert json.loads(cli("history", "--format", "json").stdout) == history
+    error = cli(
+        "run", "queries.jsonl", "--chunk-size", "3", "--sweep", "overlap=0,3", "--json", exit_code=2
+    )
+    assert "overlap" in error.stderr
+    assert json.loads(cli("history", "--workspace", "--format", "json").stdout) == history
 
 
 def test_budgeted_evidence_replay(tmp_path: Path) -> None:
@@ -288,3 +301,71 @@ def test_budgeted_evidence_replay(tmp_path: Path) -> None:
     assert full.assess_answer(correct=False, citations={"guide"}) == "incorrect_answer"
     assert full.assess_answer(correct=True, citations={"other"}) == "citation_miss"
     assert full.assess_answer(correct=True, citations={"guide"}) == "passed"
+
+
+def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    directory = "experiments/manuals"
+    cli("init", directory)
+    plan = cli("run", directory, "--dry-run", "--json").stdout
+    assert not list((Path(directory) / "results").iterdir())
+    response = runner.invoke(
+        app,
+        ["run", "--procedure", "-", "--experiment", directory, "--json"],
+        input=plan,
+        catch_exceptions=False,
+    )
+    assert response.exit_code == 0, response.output
+    first = json.loads(response.stdout)
+    assert first["metrics"]["bm25"]["ndcg"] == 1.0
+    source = Path(first["artifact"])
+    original = source.read_bytes()
+    ref = first["ref"]
+    assert json.loads(cli("get", "procedure", ref, "--json").stdout) == json.loads(plan)
+    assert json.loads(cli("get", "artifact", ref, "--json").stdout) == json.loads(original)
+
+    repeat = json.loads(cli("replay", ref, "--json").stdout)
+    assert repeat["id"] != first["id"] and repeat["procedure_id"] == first["procedure_id"]
+    candidate = json.loads(cli("replay", ref, "--chunk-size", "64", "--json").stdout)
+    assert candidate["parent_id"] == first["id"]
+    assert candidate["procedure_id"] != first["procedure_id"]
+    other = candidate["ref"]
+    (Path(directory) / "documents/controller.md").write_text("Changed corpus.")
+    assert "inputs changed" in cli("replay", ref, "--json", exit_code=1).stderr
+
+    monkeypatch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
+    assert len(json.loads(cli("history", "--json").stdout)) == 3
+    assert json.loads(cli("diff", ref, other, "--json").stdout) == {
+        "chunk_size": {"before": 256, "after": 64}
+    }
+    assert json.loads(cli("compare", ref, other, "--json").stdout)[0]["delta"]["recall"] == 0
+    assert json.loads(cli("check", ref, other, "--json").stdout)["passed"]
+    assert json.loads(cli("lineage", other, "--json").stdout)[0]["ref"] == ref
+    assert (
+        json.loads(cli("summarize", "--procedure", first["procedure_id"], "--json").stdout)[
+            "trials"
+        ]
+        == 2
+    )
+    assert json.loads(cli("inspect", ref, "--slowest", "1", "--json").stdout)[0]["query"] == "q1"
+    cli("report", ref, other, "--format", "html", "-o", "pair.html")
+    assert (tmp_path / "pair.html").is_file()
+    assert source.read_bytes() == original
+
+
+def test_published_experiments_and_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(EXAMPLES.parents[1])
+    monkeypatch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
+    assert "hybrid" in json.loads(cli("list", "strategies", "--json").stdout)
+    assert "Procedure" in json.loads(cli("schema", "procedure").stdout)["$defs"]
+    assert len(json.loads(cli("list", "experiments", "--json").stdout)) >= 3
+    bad = cli(
+        "run", "scifact", "--strategies", "rerank", "--candidate-count", "10", "--json", exit_code=2
+    )
+    assert not bad.stdout and json.loads(bad.stderr)["error"]["allowed_range"] == [5, 10]
+    assert json.loads(cli("get", "metrics", "@10cfc5a9", "--json").stdout)["bm25"]["recall"] > 0
+    assert (
+        json.loads(cli("replay", "@10cfc5a9", "--dry-run", "--json").stdout)["dataset"] == "scifact"
+    )
+    error = cli("get", "metrics", "@1", "--json", exit_code=1)
+    assert "Ambiguous" in json.loads(error.stderr)["error"]["message"]
+    assert json.loads(cli("inspect", "@a8417ea1", "--misses", "--json").stdout)[0]["query"] == "q5"

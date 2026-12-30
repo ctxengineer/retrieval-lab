@@ -1,9 +1,0 @@
-name: nfcorpus-tuned-depth
-dataset: nfcorpus
-strategies: [rerank]
-top_k: 5
-chunk_size: 256
-candidate_count: 50
-rrf_k: 10
-sweep:
-  rerank_count: [5, 10, 20, 30]

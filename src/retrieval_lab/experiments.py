@@ -10,14 +10,13 @@ from importlib.metadata import version
 from itertools import product
 from pathlib import Path
 from time import perf_counter, process_time
-from typing import Self
+from typing import Literal, Self
 from uuid import uuid4
 
-import yaml
 from pydantic import ConfigDict, Field, model_validator
 
 from retrieval_lab import beir, storage
-from retrieval_lab.evaluation import benchmark
+from retrieval_lab.evaluation import benchmark, fingerprint
 from retrieval_lab.ingestion import read_documents, read_questions
 from retrieval_lab.models import (
     BenchmarkConfig,
@@ -30,7 +29,8 @@ from retrieval_lab.models import (
 )
 
 
-class Experiment(BenchmarkConfig):
+class Procedure(BenchmarkConfig):
+    command: Literal["run"] = "run"
     model_config = ConfigDict(strict=True)
 
     name: NonBlank = "benchmark"
@@ -54,12 +54,17 @@ class Experiment(BenchmarkConfig):
     def configurations(self) -> list[BenchmarkConfig]:
         base = self.model_dump(include=set(BenchmarkConfig.model_fields))
         configs: list[BenchmarkConfig] = []
-        for values in product(*self.sweep.values()):
-            params = base | dict(zip(self.sweep, values, strict=True))
+        # JSON object order is not significant. Keep sweep indices stable after a round trip.
+        keys = [key for key in BenchmarkConfig.model_fields if key in self.sweep]
+        for values in product(*(self.sweep[key] for key in keys)):
+            params = base | dict(zip(keys, values, strict=True))
             config = BenchmarkConfig.model_validate(params, strict=True)
             config.validate_for(self.strategies)
             configs.append(config)
         return configs
+
+
+Experiment = Procedure  # Original SDK spelling.
 
 
 def init_experiment(directory: Path) -> None:
@@ -74,32 +79,9 @@ def init_experiment(directory: Path) -> None:
     (directory / "questions.jsonl").write_text(
         '{"id":"q1","query":"E104","relevance":{"controller":1}}\n', encoding="utf-8"
     )
-    config = Experiment(
-        name=directory.name, documents="documents", dataset="questions.jsonl", strategies=["bm25"]
-    )
-    (directory / "config.yaml").write_text(
-        yaml.safe_dump(config.model_dump(exclude_unset=True), sort_keys=False), encoding="utf-8"
-    )
 
 
-def load_experiment(path: Path) -> Experiment:
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as exc:
-        raise ValueError(f"Invalid YAML in {path}: {exc}") from exc
-    experiment = Experiment.model_validate(data)
-    if beir.resolve(experiment.dataset):
-        return experiment
-    documents = str(path.parent / experiment.documents) if experiment.documents else None
-    return experiment.model_copy(
-        update={
-            "dataset": str(path.parent / experiment.dataset),
-            "documents": documents,
-        }
-    )
-
-
-def _environment() -> Environment:
+def environment_info() -> Environment:
     packages = ("retrieval-lab", "numpy", "bm25s", "torch", "sentence-transformers", "pgvector")
     environment = Environment(
         system=platform.system(),
@@ -137,18 +119,21 @@ def _peak_rss_mib() -> float | None:
 def run_experiment(
     experiment: Experiment,
     configs: list[BenchmarkConfig],
+    *,
+    root: Path = Path("."),
+    expected: Report | None = None,
 ) -> list[Report | Comparison]:
     if source := beir.resolve(experiment.dataset):
         documents, questions = beir.load(*source)
     else:
         if experiment.documents:
-            documents = read_documents(Path(experiment.documents))
+            documents = read_documents((root / experiment.documents).resolve())
         else:
             with storage.workspace() as connection:
                 documents = storage.load_documents(connection)
         if not documents:
             raise ValueError("No documents. Run 'retrieval-lab ingest DIRECTORY' first.")
-        questions = read_questions(Path(experiment.dataset), {d.id for d in documents})
+        questions = read_questions((root / experiment.dataset).resolve(), {d.id for d in documents})
 
     if experiment.query_limit is not None:
         if experiment.query_limit > len(questions):
@@ -159,7 +144,15 @@ def run_experiment(
             key=lambda q: hashlib.sha256(f"{experiment.seed}:{q.id}".encode()).digest(),
         )[: experiment.query_limit]
 
-    environment = _environment()
+    ordered = sorted(documents, key=lambda doc: doc.id) if expected else documents
+    if expected and (
+        fingerprint(ordered) != expected.corpus_sha256
+        or fingerprint(questions) != expected.dataset_sha256
+    ):
+        raise ValueError(
+            "Replay inputs changed. Start a new run for a different corpus or dataset."
+        )
+    environment = environment_info()
     results: list[Report | Comparison] = []
     for number, config in enumerate(configs, 1):
         # Separate transactions free the temporary chunk map and preserve completed runs.
