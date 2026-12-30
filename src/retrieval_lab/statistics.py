@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from retrieval_lab.models import Comparison, Interval, Metrics, QueryResult, Report, Strategy
 
@@ -50,6 +50,15 @@ class Difference(BaseModel):
     baseline_run: str | None
     candidate_run: str | None
     run_deltas: dict[str, float]
+    baseline_cache: dict[str, int] | None = None
+    candidate_cache: dict[str, int] | None = None
+    warnings: list[str] = Field(default_factory=list[str])
+
+
+def _cache(report: Report) -> dict[str, int] | None:
+    if report.performance and (stats := report.performance.embeddings):
+        return {"encoded": stats.encoded, "cached": stats.cached}
+    return None
 
 
 def _pairs(
@@ -141,8 +150,18 @@ def compare(
     changes: list[Difference] = []
     for a, b in pairs:
         timing_a, timing_b = a.performance, b.performance
+        cache_a, cache_b = _cache(a), _cache(b)
+        warnings: list[str] = []
+        if cache_a and cache_b and cache_a != cache_b:
+            warnings.append(
+                "Embedding cache counts differ. Index time, run time and token costs "
+                "include different amounts of encoding work."
+            )
         changes.append(
             Difference(
+                baseline_cache=cache_a,
+                candidate_cache=cache_b,
+                warnings=warnings,
                 baseline=a.strategy,
                 baseline_run=left.run.id if left.run else None,
                 candidate_run=right.run.id if right.run else None,

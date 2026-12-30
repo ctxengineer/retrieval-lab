@@ -141,11 +141,15 @@ def retrieval_results(artifact: AnyArtifact) -> list[Run]:
 
 
 def load_results(path: Path) -> list[Run]:
+    return load_with_ref(path)[1]
+
+
+def load_with_ref(path: Path) -> tuple[str | None, list[Run]]:
     """Accept versioned artifacts, original single reports, comparisons and sweep arrays."""
     data = path.read_bytes()
     if data.lstrip().startswith(b"["):
-        return TypeAdapter(Annotated[list[Run], Field(min_length=1)]).validate_json(data)
+        return None, TypeAdapter(Annotated[list[Run], Field(min_length=1)]).validate_json(data)
     result = TypeAdapter(AnyArtifact | Run).validate_json(data)
     if isinstance(result, (Artifact, IndexArtifact)):
-        return retrieval_results(result)
-    return [result]
+        return result.ref, retrieval_results(result)
+    return None, [result]

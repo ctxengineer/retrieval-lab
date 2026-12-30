@@ -22,7 +22,13 @@ def measurements(run: Result, view: str) -> dict[str, object]:
     return {
         r.strategy: {
             **r.metrics.model_dump(),
+            "p50_ms": r.performance.p50_ms if r.performance else None,
             "p95_ms": r.performance.p95_ms if r.performance else None,
+            "confidence_95": {k: v.model_dump() for k, v in r.confidence_95.items()}
+            if r.confidence_95
+            else None,
+            "hit_at_1": sum(q.metrics.mrr == 1 for q in r.queries) if r.queries else None,
+            "hit_at_k": sum(q.metrics.recall > 0 for q in r.queries) if r.queries else None,
         }
         for r in reports(run)
     }
@@ -133,7 +139,9 @@ def show_snapshot(selection: Selection) -> None:
             "Recall",
             "MRR",
             "NDCG",
+            "P50 ms",
             "P95 ms",
+            padding=(0, 0),
             title=title,
         )
         for n, run in enumerate(runs, 1):
@@ -146,6 +154,7 @@ def show_snapshot(selection: Selection) -> None:
                     f"{r.metrics.recall:.4f}",
                     f"{r.metrics.mrr:.4f}",
                     f"{r.metrics.ndcg:.4f}",
+                    f"{r.performance.p50_ms:.2f}" if r.performance else "—",
                     f"{r.performance.p95_ms:.2f}" if r.performance else "—",
                 )
     console.print(table)

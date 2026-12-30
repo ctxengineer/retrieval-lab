@@ -195,6 +195,9 @@ def test_regression_check(tmp_path: Path) -> None:
     assert [r["status"] for r in gated["checks"]] == ["uncertain"] * 3 + ["advisory"]
     limits = ["--max-recall-drop", "0.5", "--max-mrr-drop", "0.5", "--max-ndcg-drop", "0.5"]
     assert "Retrieval check · PASS" in cli(*check, *limits).stdout
+    ceiling = cli(*check, *limits, "--max-p95-ms", "0", "--json", exit_code=1)
+    assert json.loads(ceiling.stdout)["checks"][-1]["status"] == "fail"
+    assert "5000 ms" in cli(*check, *limits, "--max-p95-ms", "5000", "--format", "markdown").stdout
 
 
 def test_offline_report_exports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -215,6 +218,7 @@ def test_offline_report_exports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert payload["markdown"] == sdk.export(sdk.load(source), "markdown", title="Trial")
     assert "Recall@5" in payload["markdown"]
     (row,) = csv.DictReader(cli(*report, "--format", "csv").stdout.splitlines())
+    assert row["ref"] == ""
     assert row["run_name"] == "'" + name
     assert float(row["recall"]) == result["metrics"]["recall"]
     cli(*report, "--format", "html", "-o", "run.json", exit_code=2)
@@ -286,6 +290,9 @@ def test_sweep_and_paired_comparison(tmp_path: Path) -> None:
     assert rows[1]["config"] == {"chunking": "fixed", "chunk_size": 10}
     selected = json.loads(cli("get", "metrics", rows[1]["ref"], "--json").stdout)
     assert selected["runs"][0]["metrics"] == rows[1]["metrics"]
+    exported = cli("report", info["artifact"], rows[1]["ref"], "--format", "csv")
+    refs = [r["ref"] for r in csv.DictReader(exported.stdout.splitlines())]
+    assert refs == [r["ref"] for r in rows] + [rows[1]["ref"]]
     first, second = info["ref"] + "#1", info["ref"] + "#2"
     delta = json.loads(cli("compare", first, info["ref"] + "#split-002", "--json").stdout)[0]
     assert delta["candidate"] == {"ref": second, "strategy": "bm25"}
@@ -428,6 +435,13 @@ def test_published_experiments_and_discovery(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.chdir(EXAMPLES.parents[1])
     monkeypatch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
     assert "hybrid" in json.loads(cli("list", "strategies", "--json").stdout)
+    assert "rrf_k" in json.loads(cli("describe", "hybrid", "--json").stdout)["description"]
+    assert "warm-up" in cli("describe", "p95-ms").stdout
+    assert "…" not in cli("run", "--help").stdout
+    metrics = json.loads(cli("get", "metrics", "@a8417ea1", "--json").stdout)["runs"][0]["metrics"]
+    assert metrics["bm25"]["p50_ms"] <= metrics["bm25"]["p95_ms"]
+    assert metrics["bm25"]["confidence_95"]["mrr"]["high"] <= 1
+    assert metrics["bm25"]["hit_at_1"] <= metrics["bm25"]["hit_at_k"] == 4
     assert json.loads(cli("get", "artifact", "@a8417ea1", "--json").stdout) == json.loads(
         (EXAMPLES / "results/baseline.json").read_bytes()
     )

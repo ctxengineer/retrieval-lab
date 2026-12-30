@@ -26,7 +26,7 @@ Preflight = Annotated[
     bool,
     typer.Option(
         "--preflight",
-        help="Check required inputs, services and caches without executing or downloading.",
+        help="Estimate work and check inputs, services and caches without running or downloading.",
     ),
 ]
 
@@ -157,7 +157,8 @@ def run(
     Use validate DIRECTORY first. See schema document and schema question.
 
     Try run scifact:train --query-limit 100 --sweep chunk-size=128,256 --dry-run.
-    Use list parameters and describe NAME for defaults, constraints and examples.
+    Use --preflight to see sample size, searches and rerank pairs. Use list
+    parameters and describe NAME for defaults, constraints and examples.
     """
     parent = None
     if ctx.info_name == "replay":

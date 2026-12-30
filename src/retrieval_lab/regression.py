@@ -22,6 +22,7 @@ class Thresholds(BaseModel):
     max_mrr_drop: Drop = 0.02
     max_ndcg_drop: Drop = 0.02
     max_p95_increase_pct: float | None = Field(default=None, ge=0)
+    max_p95_ms: float | None = Field(default=None, ge=0)
     require_confidence: bool = False
 
     def quality_limits(self) -> dict[Quality, float]:
@@ -85,7 +86,7 @@ def _exceeds(value: float, limit: float) -> bool:
     return value > limit and not isclose(value, limit, rel_tol=0, abs_tol=1e-12)
 
 
-def _latency(before: Report, after: Report, limit: float | None) -> MetricCheck:
+def _latency(before: Report, after: Report, limits: Thresholds) -> MetricCheck:
     a = before.performance.p95_ms if before.performance else None
     b = after.performance.p95_ms if after.performance else None
     if any(x is not None and (x < 0 or not isfinite(x)) for x in (a, b)):
@@ -93,10 +94,17 @@ def _latency(before: Report, after: Report, limit: float | None) -> MetricCheck:
     delta = b - a if a is not None and b is not None else None
     pct = delta / a * 100 if delta is not None and a else None
     status: Status = "advisory"
-    if limit is not None:
+    if (limit := limits.max_p95_increase_pct) is not None:
         if pct is None:
             raise ValueError("A P95 limit requires both timings and a positive baseline latency")
         status = "fail" if _exceeds(pct, limit) else "pass"
+    if limits.max_p95_ms is not None:
+        if b is None:
+            raise ValueError("An absolute P95 budget requires candidate timing")
+        if _exceeds(b, limits.max_p95_ms):
+            status = "fail"
+        elif status == "advisory":
+            status = "pass"
     return MetricCheck(
         strategy=before.strategy,
         metric="p95_ms",
@@ -143,7 +151,7 @@ def check(
                     status=status,
                 )
             )
-        checks.append(_latency(a, b, thresholds.max_p95_increase_pct))
+        checks.append(_latency(a, b, thresholds))
     first = next(iter(before.values()))
     return CheckResult(
         thresholds=thresholds, top_k=first.config.top_k, queries=len(first.queries), checks=checks

@@ -14,6 +14,42 @@ class Parameter(NamedTuple):
     unit: str | None = None
 
 
+STRATEGIES = {
+    "bm25": "Rank chunks by BM25 lexical match. Keep the best chunk per document.",
+    "vector": "Embed the query and rank documents by exact cosine similarity to their best chunk.",
+    "hybrid": (
+        "Take up to candidate_count documents each from BM25 and vector. "
+        "Sum 1 / (rrf_k + rank) over sources for each document and keep the top_k."
+    ),
+    "rerank": (
+        "Fuse BM25 and vector as in hybrid. Rescore the first rerank_count fused documents "
+        "with a cross-encoder using one representative chunk per document. Keep the top_k."
+    ),
+}
+
+_TIMING = (
+    " of measured search latency in milliseconds, including query encoding where used. "
+    "Excludes warm-up, index building, model loading and relevance scoring."
+)
+METRICS = {
+    "recall": "Mean fraction of each query's positive labels retrieved in the top_k.",
+    "mrr": "Mean reciprocal rank of the first positive result in the top_k. Misses score zero.",
+    "ndcg": (
+        "Mean normalized discounted cumulative gain at top_k. Divide the sum of relevance "
+        "grades discounted by log2(rank + 1) by the ideal discounted sum for each query."
+    ),
+    "hit_at_1": "Count of queries with a positive result at rank 1.",
+    "hit_at_k": "Count of queries with any positive result in the top_k, counting each query once.",
+    "confidence_95": (
+        "Per-metric 2.5th and 97.5th percentiles from resampling queries with replacement. "
+        "Comparisons resample paired query differences."
+    ),
+    "p50_ms": "Median" + _TIMING,
+    "p95_ms": "Nearest-rank 95th percentile" + _TIMING,
+    "ann_recall": "Index benchmark mean fraction of exact top-k neighbors recovered.",
+    "qps": "Index benchmark queries completed per second across all clients.",
+}
+
 PARAMETERS = {
     "dataset": Parameter(
         "BEIR collection and split, experiment directory or JSONL path.", "scifact:train"
@@ -56,8 +92,12 @@ def names() -> list[str]:
 
 def describe(name: str) -> dict[str, object]:
     key = name.removeprefix("--").replace("-", "_")
+    if key in STRATEGIES:
+        return {"name": key, "kind": "strategy", "description": STRATEGIES[key]}
+    if key in METRICS:
+        return {"name": key, "kind": "metric", "description": METRICS[key]}
     if key not in PARAMETERS:
-        matches = get_close_matches(key, PARAMETERS, n=1)
+        matches = get_close_matches(key, [*PARAMETERS, *METRICS, *STRATEGIES], n=1)
         hint = f" Try {matches[0].replace('_', '-')}." if matches else ""
         raise ValueError(f"Unknown parameter {name!r}.{hint} See 'retrieval-lab list parameters'.")
     info = PARAMETERS[key]

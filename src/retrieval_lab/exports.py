@@ -20,10 +20,15 @@ type Result = Report | Comparison
 ExportFormat = Literal["html", "csv", "markdown", "json"]
 
 
-def _rows(results: Sequence[Result]) -> Iterator[tuple[RunInfo | None, Report]]:
-    for result in results:
+def _rows(
+    results: Sequence[Result], refs: Sequence[str | None] | None
+) -> Iterator[tuple[str, RunInfo | None, Report]]:
+    labels = refs if refs is not None else [None] * len(results)
+    for result, label in zip(results, labels, strict=True):
+        # Only a validated reference may start with @ in a spreadsheet.
+        ref = label if label and re.fullmatch(r"@[a-f0-9]{8,32}(?:#[1-9][0-9]*)?", label) else ""
         for report in result.reports if isinstance(result, Comparison) else [result]:
-            yield result.run, report
+            yield ref, result.run, report
 
 
 def _csv_text(value: str) -> str:
@@ -31,11 +36,12 @@ def _csv_text(value: str) -> str:
     return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
 
 
-def _csv(results: Sequence[Result]) -> str:
+def _csv(results: Sequence[Result], refs: Sequence[str | None] | None) -> str:
     buffer = StringIO(newline="")
     writer = csv.writer(buffer)
     writer.writerow(
         [
+            "ref",
             "run_id",
             "run_name",
             "dataset",
@@ -65,10 +71,11 @@ def _csv(results: Sequence[Result]) -> str:
             "dataset_sha256",
         ]
     )
-    for run, report in _rows(results):
+    for ref, run, report in _rows(results, refs):
         timing, scores, cfg = report.performance, report.metrics, report.config
         writer.writerow(
             [
+                ref,
                 _csv_text(run.id) if run else "",
                 _csv_text(run.name) if run else "",
                 _csv_text(run.dataset or "") if run else "",
@@ -148,11 +155,23 @@ def _json(results: list[Result], *, indent: int | None = None) -> str:
     return TypeAdapter(list[Result]).dump_json(results, indent=indent, exclude_none=True).decode()
 
 
-def check_html(baseline: Result, candidate: Result, check: CheckResult) -> str:
-    return _html([baseline, candidate], reporting.check_title(check), check)
+def check_html(
+    baseline: Result,
+    candidate: Result,
+    check: CheckResult,
+    *,
+    refs: Sequence[str | None] | None = None,
+) -> str:
+    return _html([baseline, candidate], reporting.check_title(check), check, refs=refs)
 
 
-def _html(results: list[Result], title: str, check: CheckResult | None = None) -> str:
+def _html(
+    results: list[Result],
+    title: str,
+    check: CheckResult | None = None,
+    *,
+    refs: Sequence[str | None] | None = None,
+) -> str:
     assets = files("retrieval_lab").joinpath("templates")
     page = Template(assets.joinpath("report.html").read_text(encoding="utf-8"))
     verdict = None
@@ -167,7 +186,7 @@ def _html(results: list[Result], title: str, check: CheckResult | None = None) -
         {
             # Preserve integer precision and document order on download from JavaScript.
             "json": _json(results),
-            "csv": _csv(results),
+            "csv": _csv(results, refs),
             "markdown": reporting.check_markdown(check) if check else _markdown(results, title),
             "check": verdict,
         },
@@ -183,10 +202,15 @@ def _html(results: list[Result], title: str, check: CheckResult | None = None) -
 
 
 def export(
-    results: Result | Sequence[Result], format: ExportFormat = "html", *, title: str | None = None
+    results: Result | Sequence[Result],
+    format: ExportFormat = "html",
+    *,
+    title: str | None = None,
+    refs: Sequence[str | None] | None = None,
 ) -> str:
     """Render an offline HTML report, a CSV or Markdown summary, or full JSON.
 
+    Supply one public artifact reference per result for CSV and HTML downloads.
     HTML and JSON include the query text, relevance labels and ranked document IDs.
     Only share these files with people who can access the underlying evaluation data.
     """
@@ -196,9 +220,9 @@ def export(
     run = items[0].run
     title = title or (run.dataset if run else None) or "Retrieval benchmark"
     if format == "html":
-        return _html(items, title)
+        return _html(items, title, refs=refs)
     if format == "csv":
-        return _csv(items)
+        return _csv(items, refs)
     if format == "markdown":
         return _markdown(items, title)
     if format == "json":

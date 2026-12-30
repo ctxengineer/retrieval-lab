@@ -188,6 +188,8 @@ def show_differences(
             table.add_row(label, "Index time", f"{diff.index_delta_ms:+.2f} ms", "—")
         table.add_section()
     console.print(table)
+    for warning in dict.fromkeys(w for d in differences for w in d.warnings):
+        console.print(f"Warning · {warning}")
     first = differences[0]
     console.print(f"Chunk count change · {first.chunk_delta:+d}")
     for key, change in first.run_deltas.items():
@@ -237,7 +239,11 @@ def check_rows(result: CheckResult) -> list[list[str]]:
             pct = check.increase_pct
             change = f"{pct:+.2f}%" if pct is not None else "—"
             budget = result.thresholds.max_p95_increase_pct
-            limit = f"+{budget:g}%" if budget is not None else "—"
+            ceiling = result.thresholds.max_p95_ms
+            budgets = [f"+{budget:g}%"] if budget is not None else []
+            if ceiling is not None:
+                budgets.append(f"{ceiling:g} ms")
+            limit = " and ".join(budgets) or "—"
         else:
             name = "Recall" if check.metric == "recall" else check.metric.upper()
             label = f"{name}@{result.top_k}"
@@ -270,7 +276,7 @@ def check_note(result: CheckResult) -> str:
     note = f"{result.queries} {noun} · Paired 95% intervals for quality changes."
     if result.thresholds.require_confidence:
         note += " A quality drop fails only when the entire interval exceeds the allowed drop."
-    if result.thresholds.max_p95_increase_pct is None:
+    if result.thresholds.max_p95_increase_pct is None and result.thresholds.max_p95_ms is None:
         note += " P95 latency is advisory."
     return note
 

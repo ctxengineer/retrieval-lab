@@ -20,7 +20,7 @@ from retrieval_lab import (
     storage,
     study,
 )
-from retrieval_lab.artifacts import reports
+from retrieval_lab.artifacts import load_with_ref, reports
 from retrieval_lab.command import CommandGroup, emit
 from retrieval_lab.experiments import Experiment, init_experiment
 from retrieval_lab.exports import ExportFormat, Result, check_html
@@ -50,6 +50,7 @@ from retrieval_lab.statistics import compare
 
 app = typer.Typer(
     cls=CommandGroup,
+    rich_markup_mode=None,
     help="Start with init DIRECTORY, validate DIRECTORY, then run DIRECTORY. "
     "Local runs read documents directly. Only ingest replaces the workspace collection. "
     "Explore snapshot @ID, compare @ID --strategies bm25,vector or compare @ID#1 @ID#2.",
@@ -232,7 +233,7 @@ def run_benchmark(
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     artifact = sdk.execute(experiment, root)
-    _display_runs(artifact.result.runs, output_format, output, title)
+    _display_runs([(artifact.ref, artifact.result.runs)], output_format, output, title)
 
 
 def _check_output(output_format: str, output: Path | None, *sources: Path | None) -> None:
@@ -249,13 +250,19 @@ def _check_output(output_format: str, output: Path | None, *sources: Path | None
 
 
 def _display_runs(
-    results: list[Result],
+    groups: list[tuple[str | None, list[Result]]],
     output_format: ReportFormat,
     output: Path | None,
     title: str | None,
 ) -> None:
+    results = [row for _, group in groups for row in group]
     if output_format != "terminal":
-        content = sdk.export(results, output_format, title=title)
+        refs = [
+            f"{ref}#{i}" if ref and len(group) > 1 else ref
+            for ref, group in groups
+            for i in range(1, len(group) + 1)
+        ]
+        content = sdk.export(results, output_format, title=title, refs=refs)
         if output:
             output.write_text(content, encoding="utf-8", newline="")
             typer.echo(f"Saved {output}")
@@ -282,11 +289,11 @@ def _input(run: str | None, experiment: Path | None = None) -> tuple[str | None,
             selected = artifact_store.resolve(run, experiment)
             return selected.ref, selected.runs(require_queries=True)
         if Path(path).is_file():
-            results = sdk.load(path)
+            ref, results = load_with_ref(Path(path))
             if not sep:
-                return path, results
+                return ref or path, results
             n = artifact_store.select_number(results, selector)
-            return f"{path}#{n}", [results[n - 1]]
+            return f"{ref or path}#{n}", [results[n - 1]]
     with storage.workspace() as connection:
         saved = storage.load_report(connection, run)
     if saved is None:
@@ -512,7 +519,11 @@ def check(
     max_ndcg_drop: DropOption = DEFAULT_THRESHOLDS.max_ndcg_drop,
     max_p95_increase_pct: Annotated[
         float | None,
-        typer.Option(min=0, help="Allowed P95 increase in percent. Advisory if omitted."),
+        typer.Option(min=0, help="Allowed P95 increase in percent."),
+    ] = None,
+    max_p95_ms: Annotated[
+        float | None,
+        typer.Option(min=0, help="Absolute ceiling on candidate P95, in milliseconds."),
     ] = None,
     require_confidence: Annotated[
         bool, typer.Option(help="Fail quality only if the entire paired 95% CI exceeds the budget.")
@@ -536,13 +547,14 @@ def check(
         max_mrr_drop=max_mrr_drop,
         max_ndcg_drop=max_ndcg_drop,
         max_p95_increase_pct=max_p95_increase_pct,
+        max_p95_ms=max_p95_ms,
         require_confidence=require_confidence,
     )
     left, before = _single(baseline, experiment)
     right, after = _single(candidate, experiment)
     result = sdk.check(before, after, limits)
     if html:
-        html.write_text(check_html(before, after, result), encoding="utf-8")
+        html.write_text(check_html(before, after, result, refs=[left, right]), encoding="utf-8")
     if json or output_format == "json":
         emit(dict(result.model_dump(mode="json"), baseline_ref=left, candidate_ref=right), True)
     elif output_format == "markdown":
@@ -567,20 +579,12 @@ def report(
         raise typer.BadParameter("Choose positional references or --run")
     sources = references or ([run] if run else [])
     _check_output(output_format, output, *(Path(s.partition("#")[0]) for s in sources))
-    results = (
-        [r for source in sources for r in _input(source, experiment)[1]]
-        if sources
-        else _input(None)[1]
-    )
+    groups = [_input(source, experiment) for source in sources] or [_input(None)]
     if len(sources) > 1 and output_format == "html":
-        rows = [
-            r
-            for item in results
-            for r in (item.reports if isinstance(item, Comparison) else [item])
-        ]
+        rows = [r for _, group in groups for item in group for r in reports(item)]
         if len({(r.dataset_sha256, r.corpus_sha256, r.config.top_k) for r in rows}) != 1:
             raise ValueError("HTML comparisons require matching corpora, queries and top_k")
-    _display_runs(results, output_format, output, title)
+    _display_runs(groups, output_format, output, title)
 
 
 @app.command("snapshot")
@@ -617,7 +621,11 @@ def get(
     experiment: Path | None = None,
     json: bool = False,
 ) -> None:
-    """Read a scoped view of one artifact without starting PostgreSQL."""
+    """Read an artifact offline. Use metrics for scores, intervals and hit counts.
+
+    See timings for stages, manifest for input hashes, and document @ID DOC_ID for
+    verified original text. Use summary for measurements and fingerprints together.
+    """
     selected = artifact_store.resolve(reference, experiment)
     if view == "document":
         if document_id is None:
@@ -810,14 +818,12 @@ def discover(
     ],
     json: bool = False,
 ) -> None:
-    """Discover datasets, strategies, metrics, experiments or parameters."""
-    from typing import get_args
-
+    """Discover available names. Use describe NAME for metrics, strategies and parameters."""
     options: dict[str, object] = {
         "datasets": beir.datasets(),
         "parameters": parameters.names(),
-        "strategies": get_args(Strategy),
-        "metrics": ["recall", "mrr", "ndcg", "p50_ms", "p95_ms", "ann_recall", "qps"],
+        "strategies": list(parameters.STRATEGIES),
+        "metrics": list(parameters.METRICS),
         "experiments": [str(p) for p in artifact_store.experiments()],
     }
     emit(options[subject], json)
@@ -825,7 +831,7 @@ def discover(
 
 @app.command()
 def describe(parameter: str, json: bool = False) -> None:
-    """Show a parameter's type, constraints, default, units and sweep examples."""
+    """Explain a metric, strategy or parameter. Try describe hybrid or describe recall."""
     emit(parameters.describe(parameter), json)
 
 
