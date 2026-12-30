@@ -157,7 +157,7 @@ def test_collection_replacement(tmp_path: Path) -> None:
 
 def test_empty_workspace() -> None:
     assert "retrieval-lab ingest" in cli(*BENCHMARK, exit_code=1).stderr
-    assert "retrieval-lab benchmark" in cli("report", exit_code=1).stderr
+    assert "retrieval-lab run" in cli("report", exit_code=1).stderr
 
 
 def test_regression_check(tmp_path: Path) -> None:
@@ -174,6 +174,15 @@ def test_regression_check(tmp_path: Path) -> None:
     cli(*run, "-o", "baseline.json")
     cli(*run, "--chunk-size", "1", "-o", "candidate.json")
     check = ["check", "--baseline", "baseline.json", "--candidate", "candidate.json"]
+    pair = ["compare", "baseline.json", "candidate.json", "--json"]
+    lost = json.loads(cli(*pair, "--losses").stdout)
+    assert lost["total"] == 1 and lost["items"][0]["query"] == "q1"
+    assert cli(*pair, "--gains", "--count").stdout.strip() == "0"
+    drop = json.loads(cli(*pair, "--largest-drops", "1").stdout)["items"][0]
+    assert drop["delta"]["ndcg"] == -1
+    detail = json.loads(cli(*pair, "--query", "q1").stdout)["items"][0]
+    assert detail["baseline"]["relevant_ranks"] == {"guide": 1}
+    assert detail["candidate"]["hits"][0]["document_id"] == "archive"
     failed = cli(*check, "--format", "markdown", "--html", "report.html", exit_code=1)
     assert "Retrieval check · FAIL" in failed.stdout
     assert "Recall@1 | 1.0000 | 0.5000 | -0.5000" in failed.stdout
@@ -229,6 +238,9 @@ def test_sweep_and_paired_comparison(tmp_path: Path) -> None:
         '{"id":"q2","query":"beta","relevance":{"manual":1}}'
     )
     cli("ingest", ".")
+    ready = json.loads(cli("run", "queries.jsonl", "--preflight", "--json").stdout)
+    inputs = ready["checks"]["inputs"]
+    assert (inputs["documents"], inputs["queries"]) == (1, 2)
     info = json.loads(
         cli(
             "run",
@@ -254,7 +266,7 @@ def test_sweep_and_paired_comparison(tmp_path: Path) -> None:
     assert all(len(r["queries"]) == 1 for r in results)
     assert all(r["run"]["query_limit"] == 1 and r["run"]["sampling_seed"] == 42 for r in results)
     assert len({r["dataset_sha256"] for r in results}) == 1
-    history = json.loads(cli("history", "--workspace", "--format", "json").stdout)
+    history = json.loads(cli("history", "--workspace", "--format", "json").stdout)["items"]
     assert [r["id"] for r in history] == [r["run"]["id"] for r in reversed(results)]
     assert history[0]["compute_usd"] == pytest.approx(history[0]["elapsed_s"] / 1000)
     assert history[0]["embedding_tokens"] == 0
@@ -264,7 +276,34 @@ def test_sweep_and_paired_comparison(tmp_path: Path) -> None:
         "run", "queries.jsonl", "--chunk-size", "3", "--sweep", "overlap=0,3", "--json", exit_code=2
     )
     assert "overlap" in error.stderr
-    assert json.loads(cli("history", "--workspace", "--format", "json").stdout) == history
+    assert json.loads(cli("history", "--workspace", "--format", "json").stdout)["items"] == history
+
+    rows = json.loads(cli("snapshot", info["ref"], "--json").stdout)["runs"]
+    assert rows == info["runs"] and len(rows) == 6
+    assert rows[1]["config"] == {"chunking": "fixed", "chunk_size": 10}
+    selected = json.loads(cli("get", "metrics", rows[1]["ref"], "--json").stdout)
+    assert selected["runs"][0]["metrics"] == rows[1]["metrics"]
+    first, second = info["ref"] + "#1", info["ref"] + "#2"
+    delta = json.loads(cli("compare", first, info["ref"] + "#split-002", "--json").stdout)[0]
+    assert delta["candidate"] == {"ref": second, "strategy": "bm25"}
+    assert json.loads(cli("diff", first, second, "--json").stdout) == {
+        "chunk_size": {"before": 4, "after": 10}
+    }
+    plan = json.loads(cli("get", "procedure", second, "--json").stdout)
+    assert plan["sweep"] == {} and plan["chunk_size"] == 10
+    child = json.loads(cli("replay", second, "--overlap", "1", "--json").stdout)
+    assert child["parent_ref"] == second and child["configurations"] == 1
+    assert json.loads(cli("lineage", child["ref"], "--json").stdout)[0]["ref"] == second
+    cli("get", "metrics", info["ref"] + "#0", "--json", exit_code=1)
+
+    seeded = cli("run", "queries.jsonl", "--query-limit", "1", "--sweep", "seed=1,2", "--json")
+    row = json.loads(seeded.stdout)["runs"][1]["ref"]
+    replayed = json.loads(cli("replay", row, "--json").stdout)
+    run = json.loads(Path(replayed["artifact"]).read_bytes())["result"]["runs"][0]["run"]
+    assert (run["sampling_seed"], run["config"]["seed"]) == (42, 2)
+    assert (
+        json.loads(cli("compare", row, replayed["ref"], "--json").stdout)[0]["delta"]["ndcg"] == 0
+    )
 
 
 def test_budgeted_evidence_replay(tmp_path: Path) -> None:
@@ -306,6 +345,11 @@ def test_budgeted_evidence_replay(tmp_path: Path) -> None:
 def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     directory = "experiments/manuals"
     cli("init", directory)
+    ready = json.loads(cli("run", directory, "--preflight", "--json").stdout)
+    assert ready["ready"] and set(ready["checks"]) == {"postgresql", "inputs"}
+    public = json.loads(cli("run", "scifact", "--preflight", "--json").stdout)
+    assert public["checks"]["scifact"]["status"] == "download"
+    assert not Path(".retrieval-lab/scifact.zip").exists()
     plan = cli("run", directory, "--dry-run", "--json").stdout
     assert not list((Path(directory) / "results").iterdir())
     response = runner.invoke(
@@ -316,7 +360,7 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     )
     assert response.exit_code == 0, response.output
     first = json.loads(response.stdout)
-    assert first["metrics"]["bm25"]["ndcg"] == 1.0
+    assert first["runs"][0]["metrics"]["bm25"]["ndcg"] == 1.0
     source = Path(first["artifact"])
     original = source.read_bytes()
     ref = first["ref"]
@@ -330,10 +374,19 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert candidate["procedure_id"] != first["procedure_id"]
     other = candidate["ref"]
     (Path(directory) / "documents/controller.md").write_text("Changed corpus.")
+    changed = json.loads(cli("replay", ref, "--preflight", "--json", exit_code=1).stdout)
+    assert not changed["ready"] and "inputs changed" in changed["checks"]["inputs"]["detail"]
     assert "inputs changed" in cli("replay", ref, "--json", exit_code=1).stderr
 
     monkeypatch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
-    assert len(json.loads(cli("history", "--json").stdout)) == 3
+    doctor = json.loads(cli("doctor", "--json", exit_code=1).stdout)
+    assert not doctor["ready"] and {"embedding", "reranker", "scifact"} <= doctor["checks"].keys()
+    assert "docker compose up --detach --wait db" in doctor["checks"]["postgresql"]["action"]
+    history = json.loads(cli("history", "--limit", "2", "--json").stdout)
+    assert (history["total"], history["returned"], history["has_more"]) == (3, 2, True)
+    last = json.loads(cli("history", "--offset", "2", "--json").stdout)
+    assert last["returned"] == 1 and not last["has_more"]
+    assert cli("history", "--count").stdout.strip() == "3"
     assert json.loads(cli("diff", ref, other, "--json").stdout) == {
         "chunk_size": {"before": 256, "after": 64}
     }
@@ -346,7 +399,10 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         ]
         == 2
     )
-    assert json.loads(cli("inspect", ref, "--slowest", "1", "--json").stdout)[0]["query"] == "q1"
+    assert (
+        json.loads(cli("inspect", ref, "--slowest", "1", "--json").stdout)["items"][0]["query"]
+        == "q1"
+    )
     cli("report", ref, other, "--format", "html", "-o", "pair.html")
     assert (tmp_path / "pair.html").is_file()
     assert source.read_bytes() == original
@@ -356,16 +412,40 @@ def test_published_experiments_and_discovery(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.chdir(EXAMPLES.parents[1])
     monkeypatch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
     assert "hybrid" in json.loads(cli("list", "strategies", "--json").stdout)
-    assert "Procedure" in json.loads(cli("schema", "procedure").stdout)["$defs"]
+    assert json.loads(cli("get", "artifact", "@a8417ea1", "--json").stdout) == json.loads(
+        (EXAMPLES / "results/baseline.json").read_bytes()
+    )
+    fields = json.loads(cli("schema", "procedure").stdout)["$defs"]["Procedure"]["properties"]
+    sweep = fields["sweep"]
+    assert not sweep["additionalProperties"]
+    assert sweep["properties"]["chunk_size"]["items"] == {"type": "integer", "exclusiveMinimum": 0}
+    assert "chunk-size" in json.loads(cli("list", "parameters", "--json").stdout)
+    detail = json.loads(cli("describe", "chunk-size", "--json").stdout)
+    assert (detail["default"], detail["unit"], detail["sweepable"]) == (256, "words", True)
+    for key in ("chunk-size", "chunk_size"):
+        plan = cli("run", "scifact", "--sweep", f"{key}=128,256", "--dry-run", "--json")
+        assert json.loads(plan.stdout)["sweep"] == {"chunk_size": [128, 256]}
+    error = cli("run", "scifcat:train", "--dry-run", "--json", exit_code=2)
+    assert "scifact:train" in json.loads(error.stderr)["error"]["message"]
+    error = cli("run", "scifact", "--sweep", "chunk-siz=1,2", "--json", exit_code=2)
+    assert "chunk_size" in json.loads(error.stderr)["error"]["message"]
     assert len(json.loads(cli("list", "experiments", "--json").stdout)) >= 3
     bad = cli(
         "run", "scifact", "--strategies", "rerank", "--candidate-count", "10", "--json", exit_code=2
     )
     assert not bad.stdout and json.loads(bad.stderr)["error"]["allowed_range"] == [5, 10]
-    assert json.loads(cli("get", "metrics", "@10cfc5a9", "--json").stdout)["bm25"]["recall"] > 0
+    assert (
+        json.loads(cli("get", "metrics", "@10cfc5a9", "--json").stdout)["runs"][0]["metrics"][
+            "bm25"
+        ]["recall"]
+        > 0
+    )
     assert (
         json.loads(cli("replay", "@10cfc5a9", "--dry-run", "--json").stdout)["dataset"] == "scifact"
     )
     error = cli("get", "metrics", "@1", "--json", exit_code=1)
     assert "Ambiguous" in json.loads(error.stderr)["error"]["message"]
-    assert json.loads(cli("inspect", "@a8417ea1", "--misses", "--json").stdout)[0]["query"] == "q5"
+    assert (
+        json.loads(cli("inspect", "@a8417ea1", "--misses", "--json").stdout)["items"][0]["query"]
+        == "q5"
+    )

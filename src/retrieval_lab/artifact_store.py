@@ -3,10 +3,20 @@
 import os
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from retrieval_lab.artifacts import AnyArtifact, load_artifact
+from retrieval_lab.artifacts import (
+    AnyArtifact,
+    IndexArtifact,
+    Procedure,
+    load_artifact,
+    reports,
+    retrieval_results,
+)
+from retrieval_lab.exports import Result
+from retrieval_lab.indexing import IndexProcedure
 
 DEFAULT_EXPERIMENT = Path("experiments/retrieval-strategies")
 
@@ -51,7 +61,7 @@ def entries(directory: Path | None = None, prefix: str = "") -> Iterator[tuple[P
                 yield path, artifact
 
 
-def resolve(reference: str, directory: Path | None = None) -> tuple[Path, AnyArtifact]:
+def _artifact(reference: str, directory: Path | None = None) -> tuple[Path, AnyArtifact]:
     if not reference.startswith("@"):
         path = Path(reference)
         return path, load_artifact(path)
@@ -65,3 +75,64 @@ def resolve(reference: str, directory: Path | None = None) -> tuple[Path, AnyArt
     if next(matches, None) is not None:
         raise ValueError(f"Ambiguous artifact {reference}. Use a longer ID or --experiment.")
     return match
+
+
+def select_number(runs: list[Result], selector: str) -> int:
+    """Resolve one-based ordinals and the names and IDs of older report exports."""
+    if selector.isdecimal():
+        number = int(selector)
+        if 1 <= number <= len(runs):
+            return number
+    else:
+        matches = [
+            n
+            for n, item in enumerate(runs, 1)
+            if item.run and selector in (item.run.name, item.run.id)
+        ]
+        if len(matches) == 1:
+            return matches[0]
+    raise ValueError(
+        f"Unknown or ambiguous configuration #{selector}. Use #1 through #{len(runs)}."
+    )
+
+
+@dataclass(frozen=True)
+class Selection:
+    """A view onto a stored artifact. Selecting a configuration never rewrites the record."""
+
+    path: Path
+    artifact: AnyArtifact
+    number: int | None = None
+
+    @property
+    def ref(self) -> str:
+        return self.artifact.ref + (f"#{self.number}" if self.number else "")
+
+    @property
+    def procedure(self) -> Procedure | IndexProcedure:
+        if self.number is None or isinstance(self.artifact, IndexArtifact):
+            return self.artifact.procedure
+        original = self.artifact.procedure
+        config = reports(self.artifact.result.runs[self.number - 1])[0].config
+        values: dict[str, object] = original.model_dump() | config.model_dump()
+        values["sweep"] = {}
+        if original.query_limit and config.seed != original.seed:
+            # The base seed picked the shared questions. The swept seed only controls resampling.
+            values.update(seed=original.seed, sweep={"seed": [config.seed]})
+        return Procedure.model_validate(values)
+
+    def runs(self, *, require_queries: bool = False) -> list[Result]:
+        if isinstance(self.artifact, IndexArtifact):
+            raise ValueError("Index results require get metrics or get result")
+        runs = retrieval_results(self.artifact) if require_queries else self.artifact.result.runs
+        return [runs[self.number - 1]] if self.number else runs
+
+
+def resolve(reference: str, directory: Path | None = None) -> Selection:
+    key, sep, selector = reference.partition("#")
+    path, artifact = _artifact(key, directory)
+    if not sep:
+        return Selection(path, artifact)
+    if isinstance(artifact, IndexArtifact):
+        raise ValueError("Index artifacts do not contain retrieval configurations")
+    return Selection(path, artifact, select_number(artifact.result.runs, selector))

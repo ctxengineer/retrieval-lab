@@ -148,7 +148,7 @@ def save_report(connection: Connection, report: Report | Comparison) -> None:
     connection.execute(reports.insert().values(id=key, payload=report.model_dump(mode="json")))
 
 
-def history(connection: Connection, limit: int) -> list[RunInfo | RunSummary]:
+def history(connection: Connection, limit: int | None = None) -> list[RunInfo | RunSummary]:
     rows = connection.scalars(select(runs.c.summary).order_by(runs.c.report_id.desc()).limit(limit))
     adapter = TypeAdapter(RunInfo | RunSummary)
     return [adapter.validate_python(row) for row in rows]

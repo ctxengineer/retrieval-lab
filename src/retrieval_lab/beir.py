@@ -39,13 +39,25 @@ def download(name: Collection) -> Path:
     return verified_download(url, f"{name}.zip", _SHA256[name])
 
 
-def verified_download(url: str, filename: str, checksum: str) -> Path:
+def cached(name: str) -> Path | None:
+    """Check the local archive without downloading or modifying it."""
+    return _verified_path(f"{name}.zip", _SHA256[name])
+
+
+def _verified_path(filename: str, checksum: str) -> Path | None:
     path = Path(".retrieval-lab") / filename
     if path.exists():
         if hashlib.sha256(path.read_bytes()).hexdigest() != checksum:
             raise ValueError(f"Invalid {filename} checksum. Remove {path} before retrying.")
         return path
 
+    return None
+
+
+def verified_download(url: str, filename: str, checksum: str) -> Path:
+    if existing := _verified_path(filename, checksum):
+        return existing
+    path = Path(".retrieval-lab") / filename
     path.parent.mkdir(exist_ok=True)
     with urlopen(url, timeout=60) as response:
         data = response.read()
@@ -59,7 +71,11 @@ def verified_download(url: str, filename: str, checksum: str) -> Path:
 
 
 def load(name: Collection, split: str) -> tuple[list[Document], list[Question]]:
-    with ZipFile(download(name)) as archive:
+    return read_archive(download(name), name, split)
+
+
+def read_archive(path: Path, name: Collection, split: str) -> tuple[list[Document], list[Question]]:
+    with ZipFile(path) as archive:
         judgments: dict[str, dict[str, int]] = {}
         with archive.open(f"{name}/qrels/{split}.tsv") as labels:
             for row in csv.DictReader(TextIOWrapper(labels, encoding="utf-8"), delimiter="\t"):

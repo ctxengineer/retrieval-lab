@@ -19,7 +19,7 @@ from retrieval_lab.exports import Result, export
 from retrieval_lab.indexing import IndexProcedure, IndexResult
 from retrieval_lab.iteration import diff, summarize
 from retrieval_lab.regression import Thresholds, check
-from retrieval_lab.statistics import compare
+from retrieval_lab.statistics import compare, compare_queries
 
 __all__ = [
     "AnyArtifact",
@@ -36,6 +36,7 @@ __all__ = [
     "Thresholds",
     "check",
     "compare",
+    "compare_queries",
     "diff",
     "execute",
     "execute_index",

@@ -8,6 +8,7 @@ from uuid import uuid4
 from retrieval_lab import artifact_store, indexing
 from retrieval_lab.artifacts import Artifact, IndexArtifact, Metadata, Result, procedure_id, reports
 from retrieval_lab.experiments import Procedure, environment_info, run_experiment
+from retrieval_lab.models import Report
 
 THREAD_VARIABLES = (
     "OMP_NUM_THREADS",
@@ -17,15 +18,13 @@ THREAD_VARIABLES = (
 )
 
 
-def execute(
-    procedure: Procedure,
-    experiment: Path = artifact_store.DEFAULT_EXPERIMENT,
-    *,
-    parent: Artifact | None = None,
-) -> Artifact:
-    """Persist one execution. Relative local inputs are relative to the experiment directory."""
-    configs = procedure.configurations()
-    expected = None
+def expected_report(
+    procedure: Procedure, parent: Artifact | None, parent_configuration: int | None
+) -> Report | None:
+    if parent_configuration is not None and (
+        not parent or not 1 <= parent_configuration <= len(parent.result.runs)
+    ):
+        raise ValueError("Invalid parent configuration")
     if parent:
         previous = parent.procedure
         if (previous.dataset, previous.documents) != (procedure.dataset, procedure.documents):
@@ -33,7 +32,20 @@ def execute(
         if previous.query_limit == procedure.query_limit and (
             not previous.query_limit or previous.seed == procedure.seed
         ):
-            expected = reports(parent.result.runs[0])[0]
+            return reports(parent.result.runs[(parent_configuration or 1) - 1])[0]
+    return None
+
+
+def execute(
+    procedure: Procedure,
+    experiment: Path = artifact_store.DEFAULT_EXPERIMENT,
+    *,
+    parent: Artifact | None = None,
+    parent_configuration: int | None = None,
+) -> Artifact:
+    """Persist one execution. Relative local inputs are relative to the experiment directory."""
+    configs = procedure.configurations()
+    expected = expected_report(procedure, parent, parent_configuration)
     runs = run_experiment(procedure, configs, root=experiment, expected=expected)
     first = runs[0].run
     if first is None or first.environment is None:
@@ -44,6 +56,7 @@ def execute(
         procedure=procedure,
         procedure_id=procedure_id(procedure),
         parent_id=parent.id if parent else None,
+        parent_configuration=parent_configuration,
         result=Result(runs=runs),
         metadata=Metadata(
             created_at=first.created_at,

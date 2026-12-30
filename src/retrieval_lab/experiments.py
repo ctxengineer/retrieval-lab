@@ -6,6 +6,7 @@ import platform
 import subprocess
 import sys
 from datetime import UTC, datetime
+from difflib import get_close_matches
 from importlib.metadata import version
 from itertools import product
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Literal, Self
 from uuid import uuid4
 
 from pydantic import ConfigDict, Field, model_validator
+from pydantic.config import JsonDict
 
 from retrieval_lab import beir, storage
 from retrieval_lab.evaluation import benchmark, fingerprint
@@ -21,12 +23,37 @@ from retrieval_lab.ingestion import read_documents, read_questions
 from retrieval_lab.models import (
     BenchmarkConfig,
     Comparison,
+    Document,
     Environment,
     NonBlank,
+    Question,
     Report,
     RunInfo,
     Strategy,
 )
+
+
+def _sweep_schema(schema: JsonDict) -> None:
+    fields = BenchmarkConfig.model_json_schema()["properties"]
+    properties: JsonDict = {}
+    for key, field in fields.items():
+        # Prices are optional on the base procedure, but a sweep needs concrete values.
+        item = field["anyOf"][0] if "anyOf" in field else field
+        properties[key] = {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": True,
+            "items": {k: v for k, v in item.items() if k not in {"title", "default"}},
+        }
+    schema.update(properties=properties, additionalProperties=False)
+
+
+def validate_sweep_key(key: str) -> None:
+    fields = BenchmarkConfig.model_fields
+    if key not in fields:
+        matches = get_close_matches(key, fields, n=1)
+        hint = f" Try {matches[0]}." if matches else ""
+        raise ValueError(f"Unknown sweep parameter {key!r}.{hint} Choose from {', '.join(fields)}.")
 
 
 class Procedure(BenchmarkConfig):
@@ -38,15 +65,16 @@ class Procedure(BenchmarkConfig):
     documents: NonBlank | None = None
     query_limit: int | None = Field(default=None, gt=0)
     strategies: list[Strategy] = Field(default_factory=lambda: ["bm25"])
-    sweep: dict[str, list[int | float | str]] = Field(default_factory=dict)
+    sweep: dict[str, list[int | float | str]] = Field(
+        default_factory=dict, json_schema_extra=_sweep_schema
+    )
 
     @model_validator(mode="after")
     def validate_inputs(self) -> Self:
         if beir.resolve(self.dataset) and self.documents:
             raise ValueError(f"{self.dataset} supplies its own corpus")
         for key, values in self.sweep.items():
-            if key not in BenchmarkConfig.model_fields:
-                raise ValueError(f"Unknown sweep parameter: {key}")
+            validate_sweep_key(key)
             if not values or len(set(values)) != len(values):
                 raise ValueError(f"Sweep {key} needs a nonempty list of distinct values")
         return self
@@ -116,6 +144,33 @@ def _peak_rss_mib() -> float | None:
     return peak / (1024**2 if sys.platform == "darwin" else 1024)
 
 
+def select_questions(
+    experiment: Procedure,
+    documents: list[Document],
+    questions: list[Question],
+    expected: Report | None,
+) -> list[Question]:
+    """Apply the same deterministic sampling and replay checks during preflight and execution."""
+    if experiment.query_limit is not None:
+        if experiment.query_limit > len(questions):
+            raise ValueError(f"query_limit exceeds the {len(questions)} available questions")
+        # Select once per sweep, independent of input order and Python's process hash seed.
+        questions = sorted(
+            questions,
+            key=lambda q: hashlib.sha256(f"{experiment.seed}:{q.id}".encode()).digest(),
+        )[: experiment.query_limit]
+
+    ordered = sorted(documents, key=lambda doc: doc.id) if expected else documents
+    if expected and (
+        fingerprint(ordered) != expected.corpus_sha256
+        or fingerprint(questions) != expected.dataset_sha256
+    ):
+        raise ValueError(
+            "Replay inputs changed. Start a new run for a different corpus or dataset."
+        )
+    return questions
+
+
 def run_experiment(
     experiment: Experiment,
     configs: list[BenchmarkConfig],
@@ -135,23 +190,7 @@ def run_experiment(
             raise ValueError("No documents. Run 'retrieval-lab ingest DIRECTORY' first.")
         questions = read_questions((root / experiment.dataset).resolve(), {d.id for d in documents})
 
-    if experiment.query_limit is not None:
-        if experiment.query_limit > len(questions):
-            raise ValueError(f"query_limit exceeds the {len(questions)} available questions")
-        # Select once per sweep, independent of input order and Python's process hash seed.
-        questions = sorted(
-            questions,
-            key=lambda q: hashlib.sha256(f"{experiment.seed}:{q.id}".encode()).digest(),
-        )[: experiment.query_limit]
-
-    ordered = sorted(documents, key=lambda doc: doc.id) if expected else documents
-    if expected and (
-        fingerprint(ordered) != expected.corpus_sha256
-        or fingerprint(questions) != expected.dataset_sha256
-    ):
-        raise ValueError(
-            "Replay inputs changed. Start a new run for a different corpus or dataset."
-        )
+    questions = select_questions(experiment, documents, questions, expected)
     environment = environment_info()
     results: list[Report | Comparison] = []
     for number, config in enumerate(configs, 1):

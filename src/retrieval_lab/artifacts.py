@@ -72,8 +72,12 @@ class Execution[Spec: BaseModel, Data: BaseModel](Record):
 
 
 class Artifact(Execution[Procedure, Result]):
+    parent_configuration: int | None = Field(default=None, ge=1)
+
     @model_validator(mode="after")
     def verify_runs(self) -> Self:
+        if self.parent_configuration and not self.parent_id:
+            raise ValueError("A parent configuration requires a parent ID")
         configs = self.procedure.configurations()
         for config, run in zip(configs, self.result.runs, strict=True):
             rows = reports(run)

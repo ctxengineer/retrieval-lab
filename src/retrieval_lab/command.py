@@ -10,6 +10,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from typer._click.core import Context
 from typer.core import TyperGroup
 
+DATABASE_HINT = (
+    "Check RETRIEVAL_LAB_DATABASE_URL or start the local database with "
+    "'docker compose up --detach --wait db'."
+)
+
 
 def emit(data: object, machine: bool) -> None:
     typer.echo(json.dumps(data, allow_nan=False, indent=None if machine else 2))
@@ -47,6 +52,6 @@ class CommandGroup(TyperGroup):
             fail(
                 machine,
                 "DATABASE_ERROR",
-                "Check RETRIEVAL_LAB_DATABASE_URL and start PostgreSQL.",
+                DATABASE_HINT,
                 1,
             )

@@ -157,12 +157,12 @@ def show_history(runs: list[RunInfo | RunSummary]) -> None:
 
 def show_differences(
     differences: list[Difference],
-    left: RunInfo | None,
-    right: RunInfo | None,
+    left: str | None,
+    right: str | None,
 ) -> None:
     console = Console(markup=False, highlight=False)
     if left and right:
-        console.print(f"{left.name} ({left.id}) → {right.name} ({right.id})")
+        console.print(f"{left} → {right}")
     table = Table("Strategy", "Metric", "Change", "Paired 95% CI")
     for diff in differences:
         label = (

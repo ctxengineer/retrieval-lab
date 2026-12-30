@@ -52,12 +52,12 @@ class Difference(BaseModel):
     run_deltas: dict[str, float]
 
 
-def compare(
+def _pairs(
     left: Report | Comparison,
     right: Report | Comparison,
     baseline_strategy: Strategy | None = None,
     candidate_strategy: Strategy | None = None,
-) -> list[Difference]:
+) -> list[tuple[Report, Report]]:
     before = left.reports if isinstance(left, Comparison) else [left]
     after = right.reports if isinstance(right, Comparison) else [right]
     if baseline_strategy:
@@ -69,6 +69,64 @@ def compare(
         pairs = [(before[0], after[0])]
     if not pairs:
         raise ValueError("No common strategies to compare")
+    for a, b in pairs:
+        if a.corpus_sha256 != b.corpus_sha256 or a.dataset_sha256 != b.dataset_sha256:
+            raise ValueError("Comparisons require the same corpus and labeled dataset")
+        if a.config.top_k != b.config.top_k:
+            raise ValueError("Comparisons require the same top_k")
+        ids = {q.question.id for q in a.queries}
+        if (
+            len(ids) != len(a.queries)
+            or len(ids) != len(b.queries)
+            or ids != {q.question.id for q in b.queries}
+        ):
+            raise ValueError("Comparisons require the same unique query IDs")
+    return pairs
+
+
+def _delta(a: Metrics, b: Metrics) -> Metrics:
+    return Metrics(recall=b.recall - a.recall, mrr=b.mrr - a.mrr, ndcg=b.ndcg - a.ndcg)
+
+
+class QueryDifference(BaseModel):
+    baseline_strategy: Strategy
+    candidate_strategy: Strategy
+    before: QueryResult
+    after: QueryResult
+    delta: Metrics
+
+
+def compare_queries(
+    left: Report | Comparison,
+    right: Report | Comparison,
+    baseline_strategy: Strategy | None = None,
+    candidate_strategy: Strategy | None = None,
+) -> list[QueryDifference]:
+    """Pair questions by ID, independently of the execution order."""
+    changes: list[QueryDifference] = []
+    for a, b in _pairs(left, right, baseline_strategy, candidate_strategy):
+        candidates = {q.question.id: q for q in b.queries}
+        for before in a.queries:
+            after = candidates[before.question.id]
+            changes.append(
+                QueryDifference(
+                    baseline_strategy=a.strategy,
+                    candidate_strategy=b.strategy,
+                    before=before,
+                    after=after,
+                    delta=_delta(before.metrics, after.metrics),
+                )
+            )
+    return changes
+
+
+def compare(
+    left: Report | Comparison,
+    right: Report | Comparison,
+    baseline_strategy: Strategy | None = None,
+    candidate_strategy: Strategy | None = None,
+) -> list[Difference]:
+    pairs = _pairs(left, right, baseline_strategy, candidate_strategy)
     resources: dict[str, float] = {}
     if left.run and right.run and not (baseline_strategy or candidate_strategy):
         resources = {
@@ -82,10 +140,6 @@ def compare(
             resources["embedding_usd"] = right.run.embedding_usd - left.run.embedding_usd
     changes: list[Difference] = []
     for a, b in pairs:
-        if a.corpus_sha256 != b.corpus_sha256 or a.dataset_sha256 != b.dataset_sha256:
-            raise ValueError("Comparisons require the same corpus and labeled dataset")
-        if a.config.top_k != b.config.top_k:
-            raise ValueError("Comparisons require the same top_k")
         timing_a, timing_b = a.performance, b.performance
         changes.append(
             Difference(
@@ -96,11 +150,7 @@ def compare(
                 chunk_delta=b.chunk_count - a.chunk_count,
                 candidate=b.strategy,
                 top_k=a.config.top_k,
-                delta=Metrics(
-                    recall=b.metrics.recall - a.metrics.recall,
-                    mrr=b.metrics.mrr - a.metrics.mrr,
-                    ndcg=b.metrics.ndcg - a.metrics.ndcg,
-                ),
+                delta=_delta(a.metrics, b.metrics),
                 confidence_95=confidence_intervals(
                     b.queries, b.config.bootstrap_samples, b.config.seed, a.queries
                 ),

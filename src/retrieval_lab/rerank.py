@@ -8,8 +8,8 @@ from numpy.typing import NDArray
 
 from retrieval_lab.models import Chunk, ModelStats, SearchResult
 
-_MODEL = "cross-encoder/ms-marco-MiniLM-L6-v2"
-_REVISION = "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+RERANKER = "cross-encoder/ms-marco-MiniLM-L6-v2"
+RERANKER_REVISION = "233902d25c440f23af6f7d6e94d2946bac0bee0a"
 
 
 class _PairScorer(Protocol):
@@ -26,11 +26,14 @@ class CrossEncoderReranker:
         from sentence_transformers import CrossEncoder
 
         try:
-            self._model = CrossEncoder(_MODEL, revision=_REVISION, device="cpu")
+            self._model = CrossEncoder(RERANKER, revision=RERANKER_REVISION, device="cpu")
         except (OSError, RuntimeError) as exc:
-            raise ValueError(f"Cannot load {_MODEL} at {_REVISION}: {exc}") from exc
+            raise ValueError(f"Cannot load {RERANKER} at {RERANKER_REVISION}: {exc}") from exc
         self.stats = ModelStats(
-            model=_MODEL, revision=_REVISION, device="cpu", load_ms=(perf_counter() - start) * 1000
+            model=RERANKER,
+            revision=RERANKER_REVISION,
+            device="cpu",
+            load_ms=(perf_counter() - start) * 1000,
         )
         self._texts = {(chunk.document_id, chunk.index): chunk.text for chunk in chunks}
 

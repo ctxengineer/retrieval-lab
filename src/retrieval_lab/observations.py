@@ -2,17 +2,28 @@
 
 from pathlib import Path
 
-from retrieval_lab.artifacts import AnyArtifact, IndexArtifact, reports
+from rich.console import Console
+from rich.table import Table
+
+from retrieval_lab.artifact_store import Selection
+from retrieval_lab.artifacts import AnyArtifact, Artifact, IndexArtifact, reports
 from retrieval_lab.exports import Result
+from retrieval_lab.models import QueryResult
+from retrieval_lab.statistics import QueryDifference
 
 
-def metrics(run: Result) -> dict[str, object]:
-    return {
-        row.strategy: {
-            **row.metrics.model_dump(),
-            "p95_ms": row.performance.p95_ms if row.performance else None,
+def measurements(run: Result, view: str) -> dict[str, object]:
+    if view == "timings":
+        return {
+            r.strategy: r.performance.model_dump(mode="json") if r.performance else None
+            for r in reports(run)
         }
-        for row in reports(run)
+    return {
+        r.strategy: {
+            **r.metrics.model_dump(),
+            "p95_ms": r.performance.p95_ms if r.performance else None,
+        }
+        for r in reports(run)
     }
 
 
@@ -26,50 +37,170 @@ def summary(path: Path, artifact: AnyArtifact) -> dict[str, object]:
         "status": "completed",
         "command": artifact.procedure.command,
     }
+    if artifact.parent_id:
+        result["parent_ref"] = f"@{artifact.parent_id[:8]}" + (
+            f"#{artifact.parent_configuration}"
+            if isinstance(artifact, Artifact) and artifact.parent_configuration
+            else ""
+        )
     if isinstance(artifact, IndexArtifact):
         return dict(
             result, rows=artifact.procedure.rows, measurements=len(artifact.result.measurements)
         )
     if artifact.metadata.omitted_queries:
         result["omitted_queries"] = artifact.metadata.omitted_queries
-    runs = artifact.result.runs
-    result.update(dataset=artifact.procedure.dataset, configurations=len(runs))
-    if len(runs) == 1:
-        result["metrics"] = metrics(runs[0])
+    result.update(dataset=artifact.procedure.dataset, configurations=len(artifact.result.runs))
     return result
 
 
-def measurements(run: Result, view: str) -> dict[str, object]:
-    if view == "timings":
+def _row_ref(selection: Selection, number: int) -> str:
+    if (
+        selection.number
+        or not isinstance(selection.artifact, Artifact)
+        or len(selection.artifact.result.runs) == 1
+    ):
+        return selection.ref
+    return f"{selection.ref}#{number}"
+
+
+def _varying_fields(artifact: Artifact) -> list[str]:
+    return [key for key, values in artifact.procedure.sweep.items() if len(values) > 1]
+
+
+def snapshot(
+    selection: Selection, view: str = "metrics", *, compact: bool = True
+) -> dict[str, object]:
+    artifact = selection.artifact
+    if isinstance(artifact, IndexArtifact):
+        keys = {"method", "clients", "effort", "p95_ms", "p50_ms", "qps", "ann_recall"}
         return {
-            r.strategy: r.performance.model_dump(mode="json") if r.performance else None
-            for r in reports(run)
+            "ref": selection.ref,
+            "measurements": [r.model_dump(include=keys) for r in artifact.result.measurements],
         }
-    return metrics(run)
+    runs = selection.runs()
+    fields = set(_varying_fields(artifact)) if compact else None
+    queries = artifact.metadata.omitted_queries or len(reports(runs[0])[0].queries)
+    return {
+        "ref": selection.ref,
+        "dataset": artifact.procedure.dataset,
+        "queries": queries,
+        "runs": [
+            {
+                "ref": _row_ref(selection, n),
+                "config": reports(r)[0].config.model_dump(include=fields),
+                "top_k": reports(r)[0].config.top_k,
+                view: measurements(r, view),
+            }
+            for n, r in enumerate(runs, 1)
+        ],
+    }
 
 
-def observe(view: str, path: Path, artifact: AnyArtifact) -> object:
+def show_snapshot(selection: Selection) -> None:
+    artifact = selection.artifact
+    console = Console(markup=False, highlight=False)
+    if isinstance(artifact, IndexArtifact):
+        table = Table(
+            "Method",
+            "Clients",
+            "Effort",
+            "Recall@10",
+            "P95 ms",
+            "Queries/s",
+            title=f"{selection.ref} · {artifact.procedure.rows:,} vectors",
+        )
+        for m in artifact.result.measurements:
+            table.add_row(
+                m.method,
+                str(m.clients),
+                str(m.effort),
+                f"{m.ann_recall:.4f}",
+                f"{m.p95_ms:.2f}",
+                f"{m.qps:.1f}",
+            )
+    else:
+        runs = selection.runs()
+        queries = artifact.metadata.omitted_queries or len(reports(runs[0])[0].queries)
+        keys = _varying_fields(artifact)
+        title = f"{artifact.procedure.dataset} · {queries} queries"
+        if "top_k" not in keys:
+            title += f" · K={reports(runs[0])[0].config.top_k}"
+        table = Table(
+            "Ref",
+            "Strategy",
+            *keys,
+            "Recall",
+            "MRR",
+            "NDCG",
+            "P95 ms",
+            title=title,
+        )
+        for n, run in enumerate(runs, 1):
+            for r in reports(run):
+                config = r.config.model_dump()
+                table.add_row(
+                    _row_ref(selection, n),
+                    r.strategy,
+                    *(str(config[k]) for k in keys),
+                    f"{r.metrics.recall:.4f}",
+                    f"{r.metrics.mrr:.4f}",
+                    f"{r.metrics.ndcg:.4f}",
+                    f"{r.performance.p95_ms:.2f}" if r.performance else "—",
+                )
+    console.print(table)
+
+
+def scoped_summary(selection: Selection) -> dict[str, object]:
+    result = summary(selection.path, selection.artifact)
+    if isinstance(selection.artifact, Artifact):
+        result.update(snapshot(selection), configurations=len(selection.runs()))
+    return result
+
+
+def observe(view: str, selection: Selection) -> object:
+    artifact = selection.artifact
     if view == "summary":
-        return summary(path, artifact)
+        return scoped_summary(selection)
     if view == "environment":
         return artifact.metadata.model_dump(mode="json")["environment"]
     if view == "procedure":
-        return artifact.procedure.model_dump(mode="json")
+        return selection.procedure.model_dump(mode="json")
     if view == "result":
+        if selection.number:
+            return {"runs": [selection.runs()[0].model_dump(mode="json")]}
         return artifact.result.model_dump(mode="json")
     if view == "artifact":
-        return artifact.model_dump(mode="json")
-    if isinstance(artifact, IndexArtifact):
-        keys = {"method", "clients", "effort", "p95_ms", "p50_ms", "qps", "ann_recall"}
-        return [r.model_dump(include=keys) for r in artifact.result.measurements]
-    runs = artifact.result.runs
-    if len(runs) == 1:
-        return measurements(runs[0], view)
-    return [
-        {
-            "run": r.run.name if r.run else None,
-            "config": reports(r)[0].config.model_dump(),
-            view: measurements(r, view),
+        return artifact.model_dump(mode="json", exclude_unset=True)
+    return snapshot(selection, view, compact=False)
+
+
+def query_change(
+    change: QueryDifference, left: str | None, right: str | None, *, detail: bool
+) -> dict[str, object]:
+    def side(ref: str | None, strategy: str, row: QueryResult) -> dict[str, object]:
+        result: dict[str, object] = {
+            "ref": ref,
+            "strategy": strategy,
+            "metrics": row.metrics.model_dump(),
+            "relevant_ranks": {
+                hit.document_id: rank
+                for rank, hit in enumerate(row.hits, 1)
+                if row.question.relevance.get(hit.document_id, 0) > 0
+            },
         }
-        for r in runs
-    ]
+        if detail:
+            result.update(
+                hits=[hit.model_dump(exclude_none=True) for hit in row.hits],
+                latency_ms=row.latency_ms,
+            )
+        return result
+
+    item: dict[str, object] = {
+        "query": change.before.question.id,
+        "baseline": side(left, change.baseline_strategy, change.before),
+        "candidate": side(right, change.candidate_strategy, change.after),
+        "delta": change.delta.model_dump(),
+    }
+    if detail:
+        item["question"] = change.before.question.model_dump()
+    return item

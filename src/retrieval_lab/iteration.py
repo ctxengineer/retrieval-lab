@@ -4,12 +4,20 @@ from collections.abc import Sequence
 from statistics import median
 
 from retrieval_lab.artifacts import AnyArtifact, Artifact, reports
+from retrieval_lab.experiments import Procedure
+from retrieval_lab.indexing import IndexProcedure
 from retrieval_lab.models import Report
 
 
 def diff(before: AnyArtifact, after: AnyArtifact) -> dict[str, dict[str, object]]:
-    left = before.procedure.model_dump()
-    right = after.procedure.model_dump()
+    return diff_procedures(before.procedure, after.procedure)
+
+
+def diff_procedures(
+    before: Procedure | IndexProcedure, after: Procedure | IndexProcedure
+) -> dict[str, dict[str, object]]:
+    left = before.model_dump()
+    right = after.model_dump()
     return {
         k: {"before": left.get(k), "after": right.get(k)}
         for k in sorted(left.keys() | right.keys())

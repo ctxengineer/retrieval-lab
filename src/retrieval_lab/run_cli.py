@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+from difflib import get_close_matches
 from pathlib import Path
 from typing import Annotated
 
@@ -10,19 +11,39 @@ import typer
 from pydantic import TypeAdapter, ValidationError
 
 from retrieval_lab import artifact_store, beir, sdk
-from retrieval_lab.artifacts import reports
+from retrieval_lab.artifact_store import Selection
 from retrieval_lab.command import emit, fail
+from retrieval_lab.experiments import validate_sweep_key
 from retrieval_lab.models import Chunking, ParameterRangeError
-from retrieval_lab.observations import summary
+from retrieval_lab.observations import scoped_summary, show_snapshot
+from retrieval_lab.parameters import PARAMETERS
+from retrieval_lab.readiness import report_readiness
+
+Preflight = Annotated[
+    bool,
+    typer.Option(
+        "--preflight",
+        help="Check required inputs, services and caches without executing or downloading.",
+    ),
+]
 
 
 def _grid(options: list[str]) -> dict[str, list[object]]:
     grid: dict[str, list[object]] = {}
     for option in options:
         key, _, values = option.partition("=")
+        key = key.strip().replace("-", "_")
+        validate_sweep_key(key)
         if not values or key in grid:
             raise typer.BadParameter("Use --sweep field=value,value once per field")
-        grid[key] = [v.strip() if key == "chunking" else json.loads(v) for v in values.split(",")]
+        try:
+            grid[key] = [
+                v.strip() if key == "chunking" else json.loads(v) for v in values.split(",")
+            ]
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"Expected numeric values for {key}. Try --sweep {key}={PARAMETERS[key].example}"
+            ) from exc
     return grid
 
 
@@ -49,9 +70,7 @@ def run(
     ctx: typer.Context,
     target: Annotated[
         str | None,
-        typer.Argument(
-            help="Dataset, directory or JSONL for run. Artifact path or @ID for replay."
-        ),
+        typer.Argument(help="Dataset, directory or JSONL for run. Replay @ID, @ID#2 or a file."),
     ] = None,
     procedure: Annotated[
         Path | None, typer.Option(help="Read JSON from a file or - for stdin.")
@@ -60,28 +79,45 @@ def run(
         Path | None, typer.Option(help="Experiment directory containing results/.")
     ] = None,
     documents: Annotated[
-        str | None, typer.Option(help="Local Markdown document directory.")
+        str | None, typer.Option(help="Local Markdown, HTML or PDF document directory.")
     ] = None,
-    name: str | None = None,
+    name: Annotated[str | None, typer.Option(help=PARAMETERS["name"].description)] = None,
     strategies: Annotated[
         str | None, typer.Option(help="Comma-separated bm25,vector,hybrid,rerank.")
     ] = None,
-    query_limit: int | None = None,
-    top_k: int | None = None,
-    chunking: Chunking | None = None,
-    chunk_size: int | None = None,
-    overlap: int | None = None,
-    candidate_count: int | None = None,
-    rerank_count: int | None = None,
-    rrf_k: int | None = None,
-    bm25_k1: float | None = None,
-    bm25_b: float | None = None,
-    bootstrap_samples: int | None = None,
-    seed: int | None = None,
-    hourly_usd: float | None = None,
-    embedding_usd_per_million: float | None = None,
+    query_limit: Annotated[
+        int | None, typer.Option(help=PARAMETERS["query_limit"].description)
+    ] = None,
+    top_k: Annotated[int | None, typer.Option(help=PARAMETERS["top_k"].description)] = None,
+    chunking: Annotated[
+        Chunking | None, typer.Option(help=PARAMETERS["chunking"].description)
+    ] = None,
+    chunk_size: Annotated[
+        int | None, typer.Option(help=PARAMETERS["chunk_size"].description)
+    ] = None,
+    overlap: Annotated[int | None, typer.Option(help=PARAMETERS["overlap"].description)] = None,
+    candidate_count: Annotated[
+        int | None, typer.Option(help=PARAMETERS["candidate_count"].description)
+    ] = None,
+    rerank_count: Annotated[
+        int | None, typer.Option(help=PARAMETERS["rerank_count"].description)
+    ] = None,
+    rrf_k: Annotated[int | None, typer.Option(help=PARAMETERS["rrf_k"].description)] = None,
+    bm25_k1: Annotated[float | None, typer.Option(help=PARAMETERS["bm25_k1"].description)] = None,
+    bm25_b: Annotated[float | None, typer.Option(help=PARAMETERS["bm25_b"].description)] = None,
+    bootstrap_samples: Annotated[
+        int | None, typer.Option(help=PARAMETERS["bootstrap_samples"].description)
+    ] = None,
+    seed: Annotated[int | None, typer.Option(help=PARAMETERS["seed"].description)] = None,
+    hourly_usd: Annotated[
+        float | None, typer.Option(help=PARAMETERS["hourly_usd"].description)
+    ] = None,
+    embedding_usd_per_million: Annotated[
+        float | None, typer.Option(help=PARAMETERS["embedding_usd_per_million"].description)
+    ] = None,
     sweep: Annotated[
-        list[str] | None, typer.Option(help="Repeat --sweep field=value,value for a grid.")
+        list[str] | None,
+        typer.Option(help="Repeat --sweep chunk-size=128,256 for a grid. See describe NAME."),
     ] = None,
     rows: Annotated[int | None, typer.Option(help="Index replay only.")] = None,
     queries: Annotated[int | None, typer.Option(help="Index replay only.")] = None,
@@ -90,22 +126,28 @@ def run(
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Print the validated procedure without executing.")
     ] = False,
+    preflight: Preflight = False,
     json_output: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Benchmark a dataset. Persist one artifact for the full parameter grid."""
+    """Benchmark a dataset. Persist one artifact for the full parameter grid.
+
+    Try run scifact:train --query-limit 100 --sweep chunk-size=128,256 --dry-run.
+    Use list parameters and describe NAME for defaults, constraints and examples.
+    """
     parent = None
     if ctx.info_name == "replay":
         if not target or procedure or documents:
             raise typer.BadParameter("Supply one artifact reference or file for replay")
-        source, parent = artifact_store.resolve(target, experiment)
-        experiment = source.parent.parent
+        parent = artifact_store.resolve(target, experiment)
+        experiment = parent.path.parent.parent
     try:
         options = _options(ctx, sweep, strategies)
         if parent:
-            if isinstance(parent, sdk.IndexArtifact):
-                spec = sdk.IndexProcedure.model_validate(parent.procedure.model_dump() | options)
+            original = parent.procedure
+            if isinstance(original, sdk.IndexProcedure):
+                spec = sdk.IndexProcedure.model_validate(original.model_dump() | options)
             else:
-                spec = _override(parent.procedure, options)
+                spec = _override(original, options)
         elif procedure is not None:
             if target or options:
                 raise typer.BadParameter("Use either a complete --procedure or dataset and options")
@@ -117,6 +159,7 @@ def run(
             raise typer.BadParameter("Supply a dataset or --procedure FILE")
         if isinstance(spec, sdk.Procedure):
             spec.configurations()
+            _validate_dataset(spec.dataset, experiment or artifact_store.DEFAULT_EXPERIMENT)
     except ValidationError:
         raise
     except ParameterRangeError as exc:
@@ -131,7 +174,7 @@ def run(
         )
     except ValueError as exc:
         fail(json_output, "INVALID_CONFIGURATION", str(exc), 2)
-    _perform(spec, experiment, parent, dry_run, json_output)
+    _perform(spec, experiment, parent, dry_run, preflight, json_output)
 
 
 def _override(original: sdk.Procedure, options: dict[str, object]) -> sdk.Procedure:
@@ -139,6 +182,24 @@ def _override(original: sdk.Procedure, options: dict[str, object]) -> sdk.Proced
     if "sweep" not in options:
         options["sweep"] = {k: v for k, v in original.sweep.items() if k not in options}
     return sdk.Procedure.model_validate(original.model_dump() | options)
+
+
+def _validate_dataset(dataset: str, root: Path) -> None:
+    # A relative JSONL path may traverse a default experiment directory created on first run.
+    path = root / dataset
+    if beir.resolve(dataset) or path.resolve().is_file():
+        return
+    name, sep, split = path.name.partition(":")
+    datasets = beir.datasets()
+    matches = get_close_matches(name, datasets, n=1)
+    hint = ""
+    if matches:
+        suffix = sep + split if split in datasets[matches[0]] else ""
+        hint = f" Try {matches[0]}{suffix}."
+    raise ValueError(
+        f"Unknown dataset or missing JSONL file {os.path.normpath(path)!r}.{hint} "
+        "See 'retrieval-lab list datasets'."
+    )
 
 
 def _dataset(
@@ -169,10 +230,17 @@ def _dataset(
 def _perform(
     spec: sdk.Procedure | sdk.IndexProcedure,
     experiment: Path | None,
-    parent: sdk.AnyArtifact | None,
+    selection: Selection | None,
     dry_run: bool,
+    preflight: bool,
     machine: bool,
 ) -> None:
+    parent = selection.artifact if selection else None
+    if preflight:
+        if dry_run:
+            raise typer.BadParameter("Use --dry-run or --preflight separately")
+        report_readiness(machine, spec, experiment, selection)
+        return
     if dry_run:
         emit(spec.model_dump(mode="json"), machine)
         return
@@ -185,9 +253,12 @@ def _perform(
         if isinstance(parent, sdk.IndexArtifact):
             raise ValueError("Retrieval replay requires a retrieval artifact")
         root = experiment or artifact_store.DEFAULT_EXPERIMENT
-        artifact = sdk.execute(spec, root, parent=parent)
+        artifact = sdk.execute(
+            spec, root, parent=parent, parent_configuration=selection.number if selection else None
+        )
     path = root / "results" / f"{artifact.id}.json"
-    response = summary(path, artifact)
+    selection = Selection(path, artifact)
+    response = scoped_summary(selection)
     if parent and (
         parent.metadata.environment != artifact.metadata.environment
         or parent.metadata.threads != artifact.metadata.threads
@@ -199,22 +270,7 @@ def _perform(
         typer.echo(f"{artifact.ref}  {path}")
         if "warnings" in response:
             typer.echo("Execution environment differs from the parent", err=True)
-        if isinstance(artifact, sdk.Artifact):
-            for item in artifact.result.runs[:5]:
-                label = item.run.name if item.run else spec.command
-                for row in reports(item):
-                    p95 = f"{row.performance.p95_ms:.2f} ms" if row.performance else "n/a"
-                    typer.echo(
-                        f"{label}  {row.strategy}  NDCG@{row.config.top_k} "
-                        f"{row.metrics.ndcg:.4f}  P95 {p95}"
-                    )
-            if len(artifact.result.runs) > 5:
-                typer.echo(f"All configurations: retrieval-lab get metrics {artifact.ref}")
-        else:
-            typer.echo(
-                f"{artifact.procedure.rows} vectors · "
-                f"{len(artifact.result.measurements)} measurements"
-            )
+        show_snapshot(selection)
 
 
 def index(
@@ -225,6 +281,7 @@ def index(
     skip_hnsw: bool = False,
     experiment: Path | None = None,
     dry_run: bool = False,
+    preflight: Preflight = False,
     json: bool = False,
 ) -> None:
     """Benchmark exact, IVFFlat and HNSW search on synthetic vectors."""
@@ -235,5 +292,6 @@ def index(
         experiment,
         None,
         dry_run,
+        preflight,
         json,
     )

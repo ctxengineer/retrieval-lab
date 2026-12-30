@@ -13,32 +13,40 @@ from retrieval_lab import (
     beir,
     diagnostics,
     evidence,
+    parameters,
     reporting,
     sdk,
     storage,
     study,
 )
-from retrieval_lab.artifacts import retrieval_results
 from retrieval_lab.command import CommandGroup, emit
 from retrieval_lab.experiments import Experiment, init_experiment
 from retrieval_lab.exports import ExportFormat, Result, check_html
 from retrieval_lab.ingestion import read_documents
+from retrieval_lab.iteration import diff_procedures
 from retrieval_lab.models import (
     Chunking,
     Comparison,
     QueryResult,
-    RunInfo,
-    RunSummary,
     Strategy,
 )
-from retrieval_lab.observations import observe, summary
+from retrieval_lab.observations import (
+    observe,
+    query_change,
+    scoped_summary,
+    show_snapshot,
+    snapshot,
+    summary,
+)
+from retrieval_lab.pagination import AllRows, Count, Limit, Offset, paginate
+from retrieval_lab.readiness import doctor
 from retrieval_lab.regression import DEFAULT_THRESHOLDS
 from retrieval_lab.run_cli import index, run
-from retrieval_lab.statistics import Difference, compare
+from retrieval_lab.statistics import compare
 
 app = typer.Typer(
     cls=CommandGroup,
-    help="Benchmark document retrieval against labeled questions.",
+    help="Start with run DATASET, then snapshot @ID and compare @ID#1 @ID#2.",
     no_args_is_help=True,
 )
 
@@ -48,6 +56,7 @@ study.app.command("evidence")(evidence.evaluate)
 app.add_typer(study.app, name="study", help="Reproduce the published two-collection study.")
 app.command()(run)
 app.command()(index)
+app.command()(doctor)
 app.command("replay", help="Replay an artifact reference or path with validated overrides.")(run)
 
 datasets = typer.Typer(help="Cache public evaluation datasets.")
@@ -95,7 +104,7 @@ def init(directory: Path) -> None:
     typer.echo(f"Created {directory}. Run retrieval-lab run {directory}")
 
 
-@app.command("benchmark")
+@app.command("benchmark", hidden=True)
 def run_benchmark(
     dataset: Annotated[
         str | None,
@@ -208,47 +217,52 @@ RunOption = Annotated[
 ]
 
 
-def _read_runs(run: str | None, experiment: Path | None = None) -> list[Result]:
+def _input(run: str | None, experiment: Path | None = None) -> tuple[str | None, list[Result]]:
     if run:
-        path, _, selector = run.partition("#")
-        if path.startswith("@") or Path(path).is_file():
-            if path.startswith("@"):
-                artifact = artifact_store.resolve(path, experiment)[1]
-                results = retrieval_results(artifact)
-            else:
-                results = sdk.load(path)
-            if not selector:
-                return results
-            for result in results:
-                if result.run and selector in {result.run.id, result.run.name}:
-                    return [result]
-            raise ValueError(f"Unknown run {selector} in {path}")
+        path, sep, selector = run.partition("#")
+        if path.startswith("@"):
+            selected = artifact_store.resolve(run, experiment)
+            return selected.ref, selected.runs(require_queries=True)
+        if Path(path).is_file():
+            results = sdk.load(path)
+            if not sep:
+                return path, results
+            n = artifact_store.select_number(results, selector)
+            return f"{path}#{n}", [results[n - 1]]
     with storage.workspace() as connection:
         saved = storage.load_report(connection, run)
     if saved is None:
         if run:
             raise ValueError(f"Unknown run: {run}")
-        raise ValueError("No report. Run 'retrieval-lab benchmark --dataset FILE' first.")
-    return [saved]
+        raise ValueError("No report. Run 'retrieval-lab run DATASET' first.")
+    return run, [saved]
 
 
-def _read_report(run: str | None, experiment: Path | None = None) -> Result:
-    results = _read_runs(run, experiment)
+def _single(run: str | None, experiment: Path | None = None) -> tuple[str | None, Result]:
+    ref, results = _input(run, experiment)
     if len(results) != 1:
-        raise ValueError(f"Select a run with {run}#NAME or {run}#ID")
-    return results[0]
+        raise ValueError(f"Select {run}#1 through {run}#{len(results)} or use #NAME")
+    return ref, results[0]
 
 
 @app.command()
 def history(
-    limit: Annotated[int, typer.Option(min=1)] = 20,
+    limit: Limit = None,
+    offset: Offset = 0,
+    all_rows: AllRows = False,
+    count: Count = False,
     experiment: Path | None = None,
     procedure: str = "",
     json: bool = False,
-    workspace: bool = False,
+    workspace: Annotated[
+        bool,
+        typer.Option(
+            "--workspace", help="Read legacy PostgreSQL runs instead of offline artifacts."
+        ),
+    ] = False,
     output_format: FormatOption = OutputFormat.terminal,
 ) -> None:
-    """List local artifacts, or use --workspace for PostgreSQL history."""
+    """List offline artifact references. Use --workspace for legacy PostgreSQL history."""
     if not workspace:
         items = [
             dict(
@@ -259,20 +273,34 @@ def history(
             if a.procedure_id.startswith(procedure)
         ]
         items.sort(key=lambda item: str(item["created_at"]), reverse=True)
+        page = paginate(items, limit, offset, all_rows, count, default=20)
         if json or output_format == OutputFormat.json:
-            emit(items[:limit], True)
+            emit(page.payload(), True)
         else:
-            for item in items[:limit]:
+            typer.echo(page.caption())
+            for item in page.items:
                 typer.echo(f"{item['ref']}  {str(item['created_at'])[:19]:19}  {item['artifact']}")
         return
+    if experiment or procedure:
+        raise typer.BadParameter(
+            "Workspace history cannot be filtered by artifact directory or procedure"
+        )
     with storage.workspace() as connection:
-        runs = storage.history(connection, limit)
+        runs = storage.history(connection)
+    workspace_page = paginate(runs, limit, offset, all_rows, count, default=20)
     if json or output_format == OutputFormat.json:
-        typer.echo(
-            TypeAdapter(list[RunInfo | RunSummary]).dump_json(runs, indent=2, exclude_none=True)
+        emit(
+            workspace_page.payload()
+            | {
+                "items": [
+                    r.model_dump(mode="json", exclude_none=True) for r in workspace_page.items
+                ]
+            },
+            True,
         )
     else:
-        reporting.show_history(runs)
+        typer.echo(workspace_page.caption())
+        reporting.show_history(workspace_page.items)
 
 
 @app.command("compare")
@@ -283,17 +311,74 @@ def compare_runs(
     json: bool = False,
     baseline_strategy: Annotated[Strategy | None, typer.Option()] = None,
     candidate_strategy: Annotated[Strategy | None, typer.Option()] = None,
+    losses: Annotated[
+        bool, typer.Option("--losses", help="Queries losing their last relevant hit.")
+    ] = False,
+    gains: Annotated[
+        bool, typer.Option("--gains", help="Queries gaining their first relevant hit.")
+    ] = False,
+    query: Annotated[
+        str | None, typer.Option(help="Show both rankings for one question ID.")
+    ] = None,
+    largest_drops: Annotated[
+        int | None, typer.Option(min=1, help="Largest negative NDCG changes by query.")
+    ] = None,
+    limit: Limit = None,
+    offset: Offset = 0,
+    all_rows: AllRows = False,
+    count: Count = False,
     output_format: FormatOption = OutputFormat.terminal,
 ) -> None:
     """Show candidate minus baseline, with paired 95% bootstrap intervals."""
-    before, after = _read_report(baseline, experiment), _read_report(candidate, experiment)
+    filters = sum([losses, gains, query is not None, largest_drops is not None])
+    if filters > 1 or (largest_drops and limit):
+        raise typer.BadParameter("Choose one of --losses, --gains, --query or --largest-drops N")
+    if not filters and (count or offset or limit or all_rows):
+        raise typer.BadParameter("Pagination requires a query filter such as --losses")
+    left, before = _single(baseline, experiment)
+    right, after = _single(candidate, experiment)
+    if filters:
+        changes = sdk.compare_queries(before, after, baseline_strategy, candidate_strategy)
+        if losses:
+            changes = [
+                c for c in changes if c.before.metrics.recall > 0 and c.after.metrics.recall == 0
+            ]
+        elif gains:
+            changes = [
+                c for c in changes if c.before.metrics.recall == 0 and c.after.metrics.recall > 0
+            ]
+        elif query is not None:
+            changes = [c for c in changes if c.before.question.id == query]
+            if not changes:
+                raise ValueError(f"Unknown query ID: {query}")
+        else:
+            changes = sorted((c for c in changes if c.delta.ndcg < 0), key=lambda c: c.delta.ndcg)
+        page = paginate(changes, largest_drops or limit, offset, all_rows, count)
+        emit(
+            page.payload()
+            | {
+                "items": [
+                    query_change(c, left, right, detail=query is not None) for c in page.items
+                ]
+            },
+            json or output_format == OutputFormat.json,
+        )
+        return
     differences = compare(before, after, baseline_strategy, candidate_strategy)
     if json or output_format == OutputFormat.json:
-        typer.echo(
-            TypeAdapter(list[Difference]).dump_json(differences, indent=2, exclude_none=True)
+        emit(
+            [
+                d.model_dump(exclude={"baseline_run", "candidate_run"}, exclude_none=True)
+                | {
+                    "baseline": {"ref": left, "strategy": d.baseline},
+                    "candidate": {"ref": right, "strategy": d.candidate},
+                }
+                for d in differences
+            ],
+            True,
         )
     else:
-        reporting.show_differences(differences, before.run, after.run)
+        reporting.show_differences(differences, left, right)
 
 
 DropOption = Annotated[
@@ -340,12 +425,13 @@ def check(
         max_p95_increase_pct=max_p95_increase_pct,
         require_confidence=require_confidence,
     )
-    before, after = _read_report(baseline, experiment), _read_report(candidate, experiment)
+    left, before = _single(baseline, experiment)
+    right, after = _single(candidate, experiment)
     result = sdk.check(before, after, limits)
     if html:
         html.write_text(check_html(before, after, result), encoding="utf-8")
     if json or output_format == "json":
-        typer.echo(result.model_dump_json(indent=2))
+        emit(dict(result.model_dump(mode="json"), baseline_ref=left, candidate_ref=right), True)
     elif output_format == "markdown":
         typer.echo(reporting.check_markdown(result), nl=False)
     else:
@@ -369,9 +455,9 @@ def report(
     sources = references or ([run] if run else [])
     _check_output(output_format, output, *(Path(s.partition("#")[0]) for s in sources))
     results = (
-        [r for source in sources for r in _read_runs(source, experiment)]
+        [r for source in sources for r in _input(source, experiment)[1]]
         if sources
-        else _read_runs(None)
+        else _input(None)[1]
     )
     if len(sources) > 1 and output_format == "html":
         rows = [
@@ -382,6 +468,16 @@ def report(
         if len({(r.dataset_sha256, r.corpus_sha256, r.config.top_k) for r in rows}) != 1:
             raise ValueError("HTML comparisons require matching corpora, queries and top_k")
     _display_runs(results, output_format, output, title)
+
+
+@app.command("snapshot")
+def snapshot_command(reference: str, experiment: Path | None = None, json: bool = False) -> None:
+    """Show configuration references, sweep parameters and headline metrics."""
+    selected = artifact_store.resolve(reference, experiment)
+    if json:
+        emit(snapshot(selected), True)
+    else:
+        show_snapshot(selected)
 
 
 View = Literal["summary", "metrics", "procedure", "environment", "timings", "result", "artifact"]
@@ -395,8 +491,7 @@ def get(
     json: bool = False,
 ) -> None:
     """Read a scoped view of one artifact without starting PostgreSQL."""
-    path, artifact = artifact_store.resolve(reference, experiment)
-    emit(observe(view, path, artifact), json)
+    emit(observe(view, artifact_store.resolve(reference, experiment)), json)
 
 
 @app.command("inspect")
@@ -407,7 +502,10 @@ def inspect_query(
     strategy: Strategy | None = None,
     misses: bool = False,
     slowest: Annotated[int | None, typer.Option(min=1)] = None,
-    limit: Annotated[int | None, typer.Option(min=1)] = None,
+    limit: Limit = None,
+    offset: Offset = 0,
+    all_rows: AllRows = False,
+    count: Count = False,
     experiment: Path | None = None,
     json: bool = False,
     output_format: FormatOption = OutputFormat.terminal,
@@ -415,9 +513,11 @@ def inspect_query(
     """Inspect a query in depth, or list a bounded selection of query measurements."""
     if reference and run:
         raise typer.BadParameter("Choose a reference or --run")
-    if query and (misses or slowest or limit):
+    if slowest and limit:
+        raise typer.BadParameter("Use --slowest N or --limit N")
+    if query and (misses or slowest or limit or offset or all_rows or count):
         raise typer.BadParameter("Use --query alone or filter a list of queries")
-    saved = _read_report(reference or run, experiment)
+    _, saved = _single(reference or run, experiment)
     rows = saved.reports if isinstance(saved, Comparison) else [saved]
     rows = [row for row in rows if not strategy or row.strategy == strategy]
     if not rows:
@@ -432,17 +532,20 @@ def inspect_query(
         ]
         if slowest:
             pairs.sort(key=lambda pair: pair[1].latency_ms or 0, reverse=True)
-            pairs = pairs[:slowest]
+        page = paginate(pairs, slowest or limit, offset, all_rows, count)
         emit(
-            [
-                {
-                    "query": q.question.id,
-                    "strategy": name,
-                    "metrics": q.metrics.model_dump(),
-                    "latency_ms": q.latency_ms,
-                }
-                for name, q in pairs[: limit or slowest or 10]
-            ],
+            page.payload()
+            | {
+                "items": [
+                    {
+                        "query": q.question.id,
+                        "strategy": name,
+                        "metrics": q.metrics.model_dump(),
+                        "latency_ms": q.latency_ms,
+                    }
+                    for name, q in page.items
+                ]
+            },
             machine,
         )
         return
@@ -462,25 +565,29 @@ def inspect_query(
 @app.command()
 def diff(baseline: str, candidate: str, experiment: Path | None = None, json: bool = False) -> None:
     """Show only the procedure fields that changed."""
-    before = artifact_store.resolve(baseline, experiment)[1]
-    after = artifact_store.resolve(candidate, experiment)[1]
-    emit(sdk.diff(before, after), json)
+    before = artifact_store.resolve(baseline, experiment).procedure
+    after = artifact_store.resolve(candidate, experiment).procedure
+    emit(diff_procedures(before, after), json)
 
 
 @app.command()
 def lineage(reference: str, experiment: Path | None = None, json: bool = False) -> None:
     """Walk a run's ancestry back to its original procedure."""
-    path, item = artifact_store.resolve(reference, experiment)
+    selection = artifact_store.resolve(reference, experiment)
     seen: set[str] = set()
     ancestry: list[dict[str, object]] = []
     while True:
+        item = selection.artifact
         if item.id in seen:
             raise ValueError("Cycle in artifact lineage")
         seen.add(item.id)
-        ancestry.append(summary(path, item))
+        ancestry.append(scoped_summary(selection))
         if not item.parent_id:
             break
-        path, item = artifact_store.resolve("@" + item.parent_id, path.parent.parent)
+        ref = "@" + item.parent_id
+        if isinstance(item, sdk.Artifact) and item.parent_configuration:
+            ref += f"#{item.parent_configuration}"
+        selection = artifact_store.resolve(ref, selection.path.parent.parent)
     emit(ancestry[::-1], json)
 
 
@@ -502,20 +609,27 @@ def summarize(
 @app.command("list")
 def discover(
     subject: Annotated[
-        Literal["datasets", "strategies", "metrics", "experiments"], typer.Argument()
+        Literal["datasets", "strategies", "metrics", "experiments", "parameters"], typer.Argument()
     ],
     json: bool = False,
 ) -> None:
-    """Discover named datasets, strategies, metrics or local experiment directories."""
+    """Discover datasets, strategies, metrics, experiments or parameters."""
     from typing import get_args
 
     options: dict[str, object] = {
         "datasets": beir.datasets(),
+        "parameters": parameters.names(),
         "strategies": get_args(Strategy),
         "metrics": ["recall", "mrr", "ndcg", "p50_ms", "p95_ms", "ann_recall", "qps"],
         "experiments": [str(p) for p in artifact_store.experiments()],
     }
     emit(options[subject], json)
+
+
+@app.command()
+def describe(parameter: str, json: bool = False) -> None:
+    """Show a parameter's type, constraints, default, units and sweep examples."""
+    emit(parameters.describe(parameter), json)
 
 
 @app.command()
