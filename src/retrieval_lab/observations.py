@@ -60,16 +60,6 @@ def summary(path: Path, artifact: AnyArtifact) -> dict[str, object]:
     return result
 
 
-def _row_ref(selection: Selection, number: int) -> str:
-    if (
-        selection.number
-        or not isinstance(selection.artifact, Artifact)
-        or len(selection.artifact.result.runs) == 1
-    ):
-        return selection.ref
-    return f"{selection.ref}#{number}"
-
-
 def _varying_fields(artifact: Artifact) -> list[str]:
     return [key for key, values in artifact.procedure.sweep.items() if len(values) > 1]
 
@@ -93,12 +83,13 @@ def snapshot(
         "queries": queries,
         "runs": [
             {
-                "ref": _row_ref(selection, n),
+                "ref": row.ref,
+                "configuration_id": row.configuration_id,
                 "config": reports(r)[0].config.model_dump(include=fields),
                 "top_k": reports(r)[0].config.top_k,
                 view: measurements(r, view),
             }
-            for n, r in enumerate(runs, 1)
+            for row, r in zip(selection.configurations(), runs, strict=True)
         ],
     }
 
@@ -144,11 +135,11 @@ def show_snapshot(selection: Selection) -> None:
             padding=(0, 0),
             title=title,
         )
-        for n, run in enumerate(runs, 1):
+        for row, run in zip(selection.configurations(), runs, strict=True):
             for r in reports(run):
                 config = r.config.model_dump()
                 table.add_row(
-                    _row_ref(selection, n),
+                    row.ref,
                     r.strategy,
                     *(str(config[k]) for k in keys),
                     f"{r.metrics.recall:.4f}",
@@ -179,6 +170,8 @@ def scoped_summary(selection: Selection) -> dict[str, object]:
     result = summary(selection.path, selection.artifact)
     if isinstance(selection.artifact, Artifact):
         result.update(snapshot(selection), configurations=len(selection.runs()))
+        if len(selection.runs()) == 1:
+            result["configuration_id"] = selection.configuration_id
         result["fingerprints"] = {
             k: v for k, v in dataset_details(selection.artifact).items() if k.endswith("_sha256")
         }

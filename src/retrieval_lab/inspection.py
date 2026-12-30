@@ -8,6 +8,7 @@ from retrieval_lab.artifacts import Artifact, reports
 from retrieval_lab.chunking import chunk_document
 from retrieval_lab.evaluation import fingerprint
 from retrieval_lab.ingestion import read_documents
+from retrieval_lab.manifest import section_fingerprint
 from retrieval_lab.models import BenchmarkConfig, Document, QueryResult
 
 
@@ -33,7 +34,10 @@ def lookup(selection: Selection, source: Path | None = None) -> dict[str, Docume
         raise ValueError("Supply the original workspace collection with --documents.")
     expected = reports(artifact.result.runs[0])[0].corpus_sha256
     ordered = sorted(docs, key=lambda d: d.id)
-    if fingerprint(ordered) != expected:
+    data = artifact.metadata.manifest
+    if fingerprint(ordered) != expected or (
+        data and section_fingerprint(ordered) != data.sections_sha256
+    ):
         raise ValueError("Corpus fingerprint differs. Supply the original inputs with --documents.")
     return {doc.id: doc for doc in docs}
 

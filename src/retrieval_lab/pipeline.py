@@ -14,11 +14,13 @@ def reciprocal_rank_fusion(
     # Each retriever already returns one chunk per document. Use the chunk from
     # the better source rank, preferring the earlier chunk for equal ranks.
     ranks: dict[str, dict[str, int]] = {}
+    scores: dict[str, dict[str, float]] = {}
     representatives: dict[str, tuple[int, int]] = {}
     for source, hits in (("bm25", bm25), ("vector", vector)):
         for rank, hit in enumerate(hits, start=1):
             doc_id = hit.document_id
             ranks.setdefault(doc_id, {})[source] = rank
+            scores.setdefault(doc_id, {})[source] = hit.score
             candidate = (rank, hit.chunk_index)
             representatives[doc_id] = min(representatives.get(doc_id, candidate), candidate)
 
@@ -29,6 +31,8 @@ def reciprocal_rank_fusion(
             score=sum(1 / (k + rank) for rank in sources.values()),
             bm25_rank=sources.get("bm25"),
             vector_rank=sources.get("vector"),
+            bm25_score=scores[doc_id].get("bm25"),
+            vector_score=scores[doc_id].get("vector"),
         )
         for doc_id, sources in ranks.items()
     ]

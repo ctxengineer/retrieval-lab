@@ -52,6 +52,14 @@ def _tree(directory: Path) -> str:
     return digest.hexdigest()
 
 
+def section_fingerprint(ordered: list[Document]) -> str:
+    """Section boundaries are omitted from the legacy corpus hash."""
+    sections = hashlib.sha256()
+    for doc in ordered:
+        sections.update(f"{doc.id!r} {doc.section_starts}\n".encode())
+    return sections.hexdigest()
+
+
 def manifest(
     root: Path,
     dataset: str,
@@ -82,9 +90,6 @@ def manifest(
         if path.is_file():
             provenance = Provenance.model_validate_json(path.read_bytes())
     ordered = sorted(corpus, key=lambda d: d.id)
-    sections = hashlib.sha256()
-    for doc in ordered:
-        sections.update(f"{doc.id!r} {doc.section_starts}\n".encode())
     return DatasetManifest(
         kind=kind,
         dataset=dataset,
@@ -95,6 +100,6 @@ def manifest(
         raw_sha256=raw,
         corpus_sha256=fingerprint(ordered),
         dataset_sha256=fingerprint(questions),
-        sections_sha256=sections.hexdigest(),
+        sections_sha256=section_fingerprint(ordered),
         provenance=provenance,
     )

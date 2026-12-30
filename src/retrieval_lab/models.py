@@ -36,7 +36,10 @@ class Question(BaseModel):
 
     id: NonBlank
     query: NonBlank
-    relevance: dict[NonBlank, Grade]
+    relevance: dict[NonBlank, Grade] = Field(
+        min_length=1,
+        description="Map document IDs to integer grades. At least one grade must be positive.",
+    )
     tags: list[NonBlank] = Field(default_factory=list)
 
     @field_validator("relevance")
@@ -98,6 +101,8 @@ class SearchResult(BaseModel):
     bm25_rank: int | None = None
     vector_rank: int | None = None
     hybrid_rank: int | None = None
+    bm25_score: float | None = None
+    vector_score: float | None = None
 
 
 class Metrics(BaseModel):

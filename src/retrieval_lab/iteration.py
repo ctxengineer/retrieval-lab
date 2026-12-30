@@ -3,8 +3,10 @@
 from collections.abc import Sequence
 from statistics import median
 
+from retrieval_lab.artifact_store import Selection
 from retrieval_lab.artifacts import AnyArtifact, Artifact, reports
 from retrieval_lab.experiments import Procedure
+from retrieval_lab.exports import Result
 from retrieval_lab.indexing import IndexProcedure
 from retrieval_lab.models import Report
 
@@ -65,19 +67,40 @@ def summarize(artifacts: Sequence[Artifact]) -> dict[str, object]:
     if not artifacts:
         raise ValueError("No artifacts match this procedure")
     first = artifacts[0]
-    if len({a.id for a in artifacts}) != len(artifacts):
-        raise ValueError("A trial may only be counted once")
     if any(a.procedure_id != first.procedure_id for a in artifacts):
         raise ValueError("Multiple procedures match. Supply a longer procedure fingerprint.")
+    return {"procedure_id": first.procedure_id} | _trials(
+        artifacts, [a.result.runs for a in artifacts]
+    )
+
+
+def summarize_configuration(selections: Sequence[Selection]) -> dict[str, object]:
+    """Include both a selected sweep configuration and its standalone replays."""
+    if not selections:
+        raise ValueError("No artifacts match this configuration")
+    ids = {s.configuration_id for s in selections}
+    if len(ids) != 1:
+        raise ValueError(
+            "Multiple configurations match. Supply a longer configuration fingerprint."
+        )
+    return {
+        "configuration_id": ids.pop(),
+        "refs": [s.ref for s in selections],
+    } | _trials([s.artifact for s in selections], [s.runs() for s in selections])
+
+
+def _trials(artifacts: Sequence[AnyArtifact], runs: Sequence[list[Result]]) -> dict[str, object]:
+    first = artifacts[0]
+    if len({a.id for a in artifacts}) != len(artifacts):
+        raise ValueError("A trial may only be counted once")
     if any(
         a.metadata.environment != first.metadata.environment
         or a.metadata.threads != first.metadata.threads
         for a in artifacts
     ):
         raise ValueError("Incompatible execution environments or thread settings")
-    groups = zip(*(a.result.runs for a in artifacts), strict=True)
+    groups = zip(*runs, strict=True)
     return {
-        "procedure_id": first.procedure_id,
         "trials": len(artifacts),
         "runs": [
             {

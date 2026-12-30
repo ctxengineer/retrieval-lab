@@ -480,7 +480,9 @@ def demo(output: Path) -> None:
             for row in csv.DictReader(files[name].splitlines())
         ]
 
-    example = sdk.load(EXPERIMENTS / "technical-support/results/baseline.json")
+    example = sdk.load_artifact(EXPERIMENTS / "technical-support/results/baseline.json")
+    if not isinstance(example, sdk.Artifact) or len(example.result.runs) != 1:
+        raise ValueError("Expected one technical support configuration")
     render(
         output,
         {
@@ -489,6 +491,8 @@ def demo(output: Path) -> None:
             "examples": {},
             **diagnostics(ROOT / "results"),
             "downloads": files,
-            "example": sdk.export(example, title="Equipment manuals · Example"),
+            "example": sdk.export(
+                example.result.runs, title="Equipment manuals · Example", refs=[example.ref]
+            ),
         },
     )

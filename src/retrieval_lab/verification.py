@@ -14,6 +14,8 @@ class Change(BaseModel):
     strategy: Strategy
     query: str
     differences: list[str]
+    baseline_ids: list[str]
+    candidate_ids: list[str]
 
 
 class Verification(BaseModel):
@@ -32,6 +34,8 @@ class Verification(BaseModel):
     order_changes: int = 0
     source_rank_changes: int = 0
     score_changes: int = 0
+    source_score_changes: int = 0
+    max_abs_source_score_delta: float = 0
     max_abs_score_delta: float = 0
     score_tolerance: float
     metrics_only: bool
@@ -87,6 +91,7 @@ def _compare_report(result: Verification, number: int, a: Report, b: Report, lim
             result.order_changes += 1
         rank_changed = False
         score_changed = False
+        source_score_changed = False
         for doc in old.keys() & new.keys():
             x, y = old[doc], new[doc]
             rank_changed |= (x.chunk_index, x.bm25_rank, x.vector_rank, x.hybrid_rank) != (
@@ -102,6 +107,24 @@ def _compare_report(result: Verification, number: int, a: Report, b: Report, lim
                 result.score_changes += 1
                 result.max_abs_score_delta = max(result.max_abs_score_delta, delta)
                 score_changed |= delta > result.score_tolerance
+            for left_score, right_score in (
+                (x.bm25_score, y.bm25_score),
+                (x.vector_score, y.vector_score),
+            ):
+                # Older artifacts retained only source ranks.
+                if left_score is None or right_score is None:
+                    continue
+                shift = abs(left_score - right_score)
+                if not isfinite(shift):
+                    raise ValueError("Verification requires finite source scores")
+                if shift:
+                    result.source_score_changes += 1
+                    result.max_abs_source_score_delta = max(
+                        result.max_abs_source_score_delta, shift
+                    )
+                    source_score_changed |= shift > result.score_tolerance
+        if source_score_changed:
+            differences.append("source_score")
         if rank_changed:
             result.source_rank_changes += 1
             differences.append("source_rank_or_chunk")
@@ -116,6 +139,8 @@ def _compare_report(result: Verification, number: int, a: Report, b: Report, lim
                         strategy=a.strategy,
                         query=key,
                         differences=differences,
+                        baseline_ids=list(old),
+                        candidate_ids=list(new),
                     )
                 )
 

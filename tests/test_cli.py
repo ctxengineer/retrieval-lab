@@ -84,6 +84,10 @@ def test_benchmark_workflow() -> None:
     inspected = json.loads(cli("inspect", "--query", "q5", "--format", "json").stdout)
     assert inspected["hybrid"]["hits"][0]["score"] == pytest.approx(1 / 11)
     assert inspected["rerank"] == rerank["queries"][-1]
+    assert (
+        inspected["rerank"]["hits"][0]["vector_score"] == vector["queries"][-1]["hits"][0]["score"]
+    )
+    assert hybrid["queries"][0]["hits"][0]["bm25_score"] == bm25["queries"][0]["hits"][0]["score"]
     path = inspected["rerank"]["relevant_stages"]["controllers/faults"]
     assert path["bm25"]["status"] == "outside_pool" and path["vector"]["rank"] == 1
     assert path["fusion"]["rank"] == path["rerank"]["rank"] == path["final"]["rank"] == 1
@@ -95,6 +99,9 @@ def test_benchmark_workflow() -> None:
     )
     assert rerun["performance"]["embeddings"]["cached"] == 4
     assert rerun["metrics"] == vector["metrics"]
+    compared = cli("compare", comparison["run"]["id"], rerun["run"]["id"], "--json")
+    change = json.loads(compared.stdout)[0]
+    assert change["warnings"] and change["candidate_cache"] == {"cached": 4, "encoded": 0}
 
 
 def test_chunked_retrieval(tmp_path: Path) -> None:
@@ -309,6 +316,13 @@ def test_sweep_and_paired_comparison(tmp_path: Path) -> None:
     seeded = cli("run", "queries.jsonl", "--query-limit", "1", "--sweep", "seed=1,2", "--json")
     row = json.loads(seeded.stdout)["runs"][1]["ref"]
     replayed = json.loads(cli("replay", row, "--json").stdout)
+    fingerprint = json.loads(seeded.stdout)["runs"][1]["configuration_id"]
+    assert replayed["configuration_id"] == fingerprint
+    trials = json.loads(cli("summarize", "--configuration", fingerprint[:12], "--json").stdout)
+    assert trials["trials"] == 2 and set(trials["refs"]) == {row, replayed["ref"]}
+    paired = json.loads(cli("summarize", row, replayed["ref"], "--json").stdout)
+    assert paired["runs"] == trials["runs"]
+    cli("summarize", row, row, "--json", exit_code=1)
     run = json.loads(Path(replayed["artifact"]).read_bytes())["result"]["runs"][0]["run"]
     assert (run["sampling_seed"], run["config"]["seed"]) == (42, 2)
     assert (
@@ -524,6 +538,12 @@ def test_literal_dataset_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert manifest["provenance"] == source and manifest["kind"] == "jsonl"
     assert run["fingerprints"]["corpus_sha256"] == manifest["corpus_sha256"]
     assert set(manifest["raw_sha256"]) == {"questions", "documents"}
+    original = root / "originals"
+    original.mkdir()
+    (original / "php.md").write_text(record["text"])
+    override = [str(root), "--documents", str(original), "--json"]
+    assert json.loads(cli("validate", *override).stdout)["valid"]
+    assert json.loads(cli("run", *override, "--dry-run").stdout)["documents"] == "originals"
     corpus.write_text(json.dumps(record) + "\n")
     assert "inputs changed" in cli("replay", run["ref"], "--json", exit_code=1).stderr
     assert run["runs"][0]["metrics"]["bm25"]["recall"] == 1

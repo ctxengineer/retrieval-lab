@@ -12,6 +12,7 @@ from retrieval_lab.artifacts import (
     IndexArtifact,
     Procedure,
     load_artifact,
+    procedure_id,
     reports,
     retrieval_results,
 )
@@ -120,6 +121,21 @@ class Selection:
             # The base seed picked the shared questions. The swept seed only controls resampling.
             values.update(seed=original.seed, sweep={"seed": [config.seed]})
         return Procedure.model_validate(values)
+
+    def configurations(self) -> Iterator["Selection"]:
+        if self.number or len(self.runs()) == 1:
+            yield self
+        else:
+            for n in range(1, len(self.runs()) + 1):
+                yield Selection(self.path, self.artifact, n)
+
+    @property
+    def configuration_id(self) -> str:
+        """Hash the effective procedure, preserving the seed used to sample the queries."""
+        if len(self.runs()) != 1:
+            raise ValueError("Select a single configuration with #N")
+        selected = self if self.number else Selection(self.path, self.artifact, 1)
+        return procedure_id(selected.procedure)
 
     def runs(self, *, require_queries: bool = False) -> list[Result]:
         if isinstance(self.artifact, IndexArtifact):

@@ -798,13 +798,41 @@ def lineage(reference: str, experiment: Path | None = None, json: bool = False) 
 
 @app.command()
 def summarize(
-    procedure: Annotated[str, typer.Option(help="Procedure fingerprint or unique prefix.")],
+    references: Annotated[
+        list[str] | None, typer.Argument(help="Specific trials or sweep rows.")
+    ] = None,
+    procedure: Annotated[str | None, typer.Option(help="Whole procedure ID or prefix.")] = None,
+    configuration: Annotated[
+        str | None, typer.Option(help="Configuration ID or prefix from snapshot --json.")
+    ] = None,
     experiment: Path | None = None,
     json: bool = False,
 ) -> None:
-    """Summarize compatible trials using the median and range of per-trial P95s."""
+    """Summarize compatible trials using the median and range of per-trial P95s.
+
+    Use --configuration to group a sweep row with its standalone replays.
+    To select compatible trials across a longer history, use summarize @ID#1 @REPLAY.
+    """
+    if sum(map(bool, (references, procedure, configuration))) != 1:
+        raise typer.BadParameter("Choose explicit references, --procedure ID or --configuration ID")
+    if references:
+        selected = [artifact_store.resolve(ref, experiment) for ref in references]
+        emit(sdk.summarize_configuration(selected), json)
+        return
+    if configuration:
+        matches = [
+            s
+            for path, artifact in artifact_store.entries(experiment)
+            if isinstance(artifact, sdk.Artifact)
+            for s in artifact_store.Selection(path, artifact).configurations()
+            if s.configuration_id.startswith(configuration)
+        ]
+        emit(sdk.summarize_configuration(matches), json)
+        return
     trials = [
-        a for _, a in artifact_store.entries(experiment) if a.procedure_id.startswith(procedure)
+        a
+        for _, a in artifact_store.entries(experiment)
+        if procedure and a.procedure_id.startswith(procedure)
     ]
     if any(isinstance(a, sdk.IndexArtifact) for a in trials):
         raise ValueError("Trial summary requires retrieval measurements")

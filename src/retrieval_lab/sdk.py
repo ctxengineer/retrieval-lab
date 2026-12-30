@@ -17,7 +17,7 @@ from retrieval_lab.execution import execute, execute_index
 from retrieval_lab.experiments import Experiment, run_experiment
 from retrieval_lab.exports import Result, export
 from retrieval_lab.indexing import IndexProcedure, IndexResult
-from retrieval_lab.iteration import diff, summarize
+from retrieval_lab.iteration import diff, summarize, summarize_configuration
 from retrieval_lab.regression import Thresholds, check
 from retrieval_lab.statistics import compare, compare_queries
 from retrieval_lab.verification import verify
@@ -46,6 +46,7 @@ __all__ = [
     "load_artifact",
     "run",
     "summarize",
+    "summarize_configuration",
     "verify",
 ]
 

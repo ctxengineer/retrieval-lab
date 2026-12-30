@@ -255,9 +255,11 @@ def read_questions(
 ) -> list[Question]:
     problems = issues or Issues()
     before = problems.total
-    questions: dict[str, Question] = {}
+    questions: list[Question] = []
+    seen: set[str] = set()
     for line, question in _records(path, Question, problems):
-        if question.id in questions:
+        prior = problems.total
+        if question.id in seen:
             problems.add(
                 path,
                 line,
@@ -265,9 +267,9 @@ def read_questions(
                 f"duplicate question ID: {question.id}",
                 "Give each question a unique ID.",
             )
-            continue
+        seen.add(question.id)
         unknown = question.relevance.keys() - document_ids
-        if unknown and document_ids:
+        if unknown and (document_ids or issues is None):
             problems.add(
                 path,
                 line,
@@ -275,7 +277,7 @@ def read_questions(
                 f"unknown document IDs: {', '.join(sorted(unknown)[:10])}",
                 "Match relevance keys to document IDs, including any subdirectory.",
             )
-        elif not WORD.search(question.query):
+        if not WORD.search(question.query):
             problems.add(
                 path,
                 line,
@@ -283,8 +285,8 @@ def read_questions(
                 "no searchable query text",
                 "Supply a query containing at least one word.",
             )
-        else:
-            questions[question.id] = question
+        if prior == problems.total:
+            questions.append(question)
     if not questions and problems.total == before:
         problems.add(
             path,
@@ -295,7 +297,7 @@ def read_questions(
         )
     if issues is None:
         problems.require_valid()
-    return list(questions.values())
+    return questions
 
 
 @dataclass

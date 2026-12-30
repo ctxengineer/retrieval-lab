@@ -154,9 +154,11 @@ def run(
 
     Run a local directory directly with questions.jsonl and either documents.jsonl
     or documents/. Relevance keys match JSONL IDs or relative paths without extensions.
+    Prefer documents.jsonl when both exist, or pass --documents PATH.
     Use validate DIRECTORY first. See schema document and schema question.
+    Optional provenance.json records source hashes. See schema provenance.
 
-    Try run scifact:train --query-limit 100 --sweep chunk-size=128,256 --dry-run.
+    Try run scifact:train --sweep chunk-size=128,256 --dry-run.
     Use --preflight to see sample size, searches and rerank pairs. Use list
     parameters and describe NAME for defaults, constraints and examples.
     """
@@ -240,9 +242,11 @@ def _dataset(
         return sdk.Procedure.model_validate(
             {"dataset": os.path.relpath(target, root), **options}
         ), root
-    if experiment or documents:
-        raise typer.BadParameter("Directory input already sets the experiment and documents")
+    if experiment and experiment.resolve() != Path(target).resolve():
+        raise typer.BadParameter("Directory input already sets the experiment directory")
     root = Path(target)
+    if documents:
+        options["documents"] = os.path.relpath(documents, root)
     baseline = root / "results" / "baseline.json"
     if baseline.is_file():
         record = sdk.load_artifact(baseline)
