@@ -144,8 +144,8 @@ class Difference(BaseModel):
     top_k: int
     delta: Metrics
     confidence_95: dict[str, Interval]
-    p95_delta_ms: float | None
-    index_delta_ms: float | None
+    p95_delta_ms: float
+    index_delta_ms: float
     chunk_delta: int
     baseline_run: str | None
     candidate_run: str | None
@@ -156,7 +156,7 @@ class Difference(BaseModel):
 
 
 def _cache(report: Report) -> dict[str, int] | None:
-    if report.performance and (stats := report.performance.embeddings):
+    if stats := report.performance.embeddings:
         return {"encoded": stats.encoded, "cached": stats.cached}
     return None
 
@@ -285,10 +285,8 @@ def compare(
                 confidence_95=confidence_intervals(
                     b.queries, b.config.bootstrap_samples, b.config.seed, a.queries
                 ),
-                p95_delta_ms=timing_b.p95_ms - timing_a.p95_ms if timing_a and timing_b else None,
-                index_delta_ms=timing_b.index_ms - timing_a.index_ms
-                if timing_a and timing_b
-                else None,
+                p95_delta_ms=timing_b.p95_ms - timing_a.p95_ms,
+                index_delta_ms=timing_b.index_ms - timing_a.index_ms,
             )
         )
     return changes

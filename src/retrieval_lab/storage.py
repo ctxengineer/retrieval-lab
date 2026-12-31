@@ -27,7 +27,7 @@ from sqlalchemy.schema import CreateTable
 
 from retrieval_lab import retries
 from retrieval_lab.errors import ArtifactError, ConfigurationError
-from retrieval_lab.models import Comparison, Document, Report, RunInfo, RunSummary
+from retrieval_lab.models import Comparison, Document, Report, RunInfo
 
 DEFAULT_DATABASE_URL = (
     "postgresql+psycopg://retrieval_lab:retrieval_lab@127.0.0.1:55432/retrieval_lab"
@@ -150,14 +150,11 @@ def history_count(connection: Connection) -> int:
     return connection.scalar(select(func.count()).select_from(runs)) or 0
 
 
-def history(
-    connection: Connection, limit: int | None = None, offset: int = 0
-) -> list[RunInfo | RunSummary]:
+def history(connection: Connection, limit: int | None = None, offset: int = 0) -> list[RunInfo]:
     rows = connection.scalars(
         select(runs.c.summary).order_by(runs.c.report_id.desc()).offset(offset).limit(limit)
     )
-    adapter = TypeAdapter(RunInfo | RunSummary)
-    return [adapter.validate_python(row) for row in rows]
+    return [RunInfo.model_validate(row) for row in rows]
 
 
 def load_report(connection: Connection, run: str | None = None) -> Report | Comparison | None:

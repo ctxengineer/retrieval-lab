@@ -8,15 +8,15 @@ from collections.abc import Iterator, Sequence
 from importlib.resources import files
 from io import StringIO
 from string import Template
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import TypeAdapter
+from pydantic import Field, TypeAdapter
 
 from retrieval_lab import reporting
 from retrieval_lab.models import Comparison, Report, RunInfo
 from retrieval_lab.regression import CheckResult
 
-type Result = Report | Comparison
+type Result = Annotated[Report | Comparison, Field(discriminator="schema_version")]
 ExportFormat = Literal["html", "csv", "markdown", "json"]
 
 
@@ -95,9 +95,9 @@ def _csv(results: Sequence[Result], refs: Sequence[str | None] | None) -> str:
                 scores.recall,
                 scores.mrr,
                 scores.ndcg,
-                timing.p50_ms if timing else None,
-                timing.p95_ms if timing else None,
-                timing.index_ms if timing else None,
+                timing.p50_ms,
+                timing.p95_ms,
+                timing.index_ms,
                 run.embedding_tokens if run else None,
                 run.compute_usd if run else None,
                 run.embedding_usd if run else None,

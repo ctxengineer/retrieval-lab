@@ -118,7 +118,7 @@ def cases(study: str, rankings: dict[str, Report]) -> list[Row]:
 
 def model_settings(report: Report) -> tuple[tuple[str, str, str], ...]:
     perf = report.performance
-    if not perf or not perf.reranker or not perf.embeddings:
+    if not perf.reranker or not perf.embeddings:
         raise ValueError("Missing model metadata in reranking comparison")
     return tuple((m.model, m.revision, m.device) for m in (perf.embeddings, perf.reranker))
 
@@ -149,7 +149,7 @@ def depth_scores(study: str, baseline: Report, sweep: dict[str, Report]) -> list
     rows: list[Row] = []
     for setting, report in sweep.items():
         run = report.run
-        if not run or not run.environment or not report.performance:
+        if not run:
             raise ValueError(f"Missing measurements for {setting}")
         row: Row = {
             "study": study,

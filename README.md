@@ -218,8 +218,8 @@ For a separate test database and local checks, see
 Inspect the saved rankings without downloading models.
 
 ```bash
-retrieval-lab inspect @a8417ea1 --query q1
-retrieval-lab inspect @a8417ea1 --query q5
+retrieval-lab inspect @04681629 --query q1
+retrieval-lab inspect @04681629 --query q5
 ```
 
 For `q1`, all four strategies rank `controllers/faults` first. For `q5`, BM25
@@ -241,7 +241,7 @@ retrieval-lab inspect "$candidate" --misses --limit 5
 **Check for regressions**
 
 ```bash
-retrieval-lab check @a8417ea1 "$candidate" --html experiments/technical-support/results/check.html
+retrieval-lab check @04681629 "$candidate" --html experiments/technical-support/results/check.html
 ```
 
 Open `experiments/technical-support/results/check.html` to compare the runs.

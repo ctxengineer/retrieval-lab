@@ -23,8 +23,8 @@ class Change(BaseModel):
 class TimingComparison(TypedDict):
     configuration: int
     strategy: Strategy
-    baseline_p95_ms: float | None
-    candidate_p95_ms: float | None
+    baseline_p95_ms: float
+    candidate_p95_ms: float
 
 
 class Verification(BaseModel):
@@ -68,8 +68,8 @@ def _compare_report(result: Verification, number: int, a: Report, b: Report, lim
         {
             "configuration": number,
             "strategy": a.strategy,
-            "baseline_p95_ms": a.performance.p95_ms if a.performance else None,
-            "candidate_p95_ms": b.performance.p95_ms if b.performance else None,
+            "baseline_p95_ms": a.performance.p95_ms,
+            "candidate_p95_ms": b.performance.p95_ms,
         }
     )
     left = {q.question.id: q for q in a.queries}

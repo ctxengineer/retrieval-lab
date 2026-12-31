@@ -104,7 +104,6 @@ def quality(study: str, directory: Path, replay: bool = False) -> None:
             or len({q.question.id for q in report.queries}) != len(report.queries)
             or len(report.queries) != int(ref["queries"])
             or report.config.top_k != int(ref["top_k"])
-            or not report.performance
         ):
             raise ValueError(f"Unmatched inputs or missing measurements for {setting}")
         verdict = "PASS"

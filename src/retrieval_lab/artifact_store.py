@@ -58,11 +58,15 @@ class _Header(BaseModel):
     procedure_id: str
 
 
-def has_artifact_header(data: bytes, prefix: str = "") -> bool:
+def _header(data: bytes) -> _Header | None:
     try:
-        return _Header.model_validate_json(data).id.startswith(prefix)
+        return _Header.model_validate_json(data)
     except ValidationError:
-        return False
+        return None
+
+
+def has_artifact_header(data: bytes) -> bool:
+    return _header(data) is not None
 
 
 def _entries[T: AnyArtifact | HistoryArtifact](
@@ -70,20 +74,20 @@ def _entries[T: AnyArtifact | HistoryArtifact](
 ) -> Iterator[tuple[Path, T]]:
     for experiment in experiments(directory):
         for path in sorted((experiment / "results").glob("*.json")):
-            if re.fullmatch("[0-9a-f]{32}", path.stem):
-                if not path.stem.startswith(prefix):
-                    continue
-                artifact = parse_record(path.read_bytes(), adapter)
-                if artifact.id != path.stem:
-                    raise ArtifactError(f"Artifact ID does not match {path}")
-            else:
-                # Published runs can have friendly names alongside unrelated JSON (manifests).
-                data = path.read_bytes()
-                if not has_artifact_header(data, prefix):
-                    continue
-                artifact = parse_record(data, adapter)
-            if artifact.id.startswith(prefix):
-                yield path, artifact
+            named_by_id = re.fullmatch("[0-9a-f]{32}", path.stem) is not None
+            if named_by_id and not path.stem.startswith(prefix):
+                continue
+            data = path.read_bytes()
+            header = _header(data)
+            if not named_by_id and (header is None or not header.id.startswith(prefix)):
+                continue
+            # Exclude unsupported versions from discovery. Direct reads fail validation.
+            if header and header.schema_version != 2 and not prefix:
+                continue
+            artifact = parse_record(data, adapter)
+            if named_by_id and artifact.id != path.stem:
+                raise ArtifactError(f"Artifact ID does not match {path}")
+            yield path, artifact
 
 
 def entries(directory: Path | None = None, prefix: str = "") -> Iterator[tuple[Path, AnyArtifact]]:

@@ -28,8 +28,8 @@ The other three questions show why one score can hide a regression.
 After [project setup](../../README.md#setup), run from the repository root. These commands read the saved rankings without PostgreSQL or model downloads. The comparison identifies q5 as the only question vector search recovered.
 
 ```bash
-retrieval-lab compare @a8417ea1 --strategies bm25,vector --gains
-retrieval-lab inspect @a8417ea1 --query q5 --strategy vector --snippets
+retrieval-lab compare @04681629 --strategies bm25,vector --gains
+retrieval-lab inspect @04681629 --query q5 --strategy vector --snippets
 ```
 
 ## Check a change against the baseline
@@ -38,7 +38,7 @@ With PostgreSQL running and `jq` installed, run all four strategies and compare 
 
 ```bash
 candidate=$(retrieval-lab run experiments/technical-support --json | jq -er .ref)
-retrieval-lab check @a8417ea1 "$candidate" --format markdown \
+retrieval-lab check @04681629 "$candidate" --format markdown \
   --html experiments/technical-support/results/check.html
 ```
 

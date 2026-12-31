@@ -163,7 +163,11 @@ def parse_record[T](data: bytes, adapter: TypeAdapter[T]) -> T:
     try:
         return adapter.validate_json(data)
     except ValidationError as exc:
-        raise ArtifactError(f"Invalid artifact: {exc.errors()[0]['msg']}") from exc
+        error = exc.errors(include_input=False, include_url=False)[0]
+        # Keep the failing field without leaking Pydantic's internal union names.
+        location = error["loc"]
+        field = f" ({location[-1]})" if location else ""
+        raise ArtifactError(f"Invalid artifact{field}: {error['msg']}") from exc
 
 
 def retrieval_results(artifact: AnyArtifact) -> list[Run]:
@@ -182,8 +186,8 @@ def load_with_ref(path: Path) -> tuple[str | None, list[Run]]:
     """Read an execution artifact or a JSON export produced by report."""
     data = path.read_bytes()
     if data.lstrip().startswith(b"["):
-        return None, TypeAdapter(Annotated[list[Run], Field(min_length=1)]).validate_json(data)
-    result = TypeAdapter(AnyArtifact | Run).validate_json(data)
+        return None, parse_record(data, TypeAdapter(Annotated[list[Run], Field(min_length=1)]))
+    result = parse_record(data, TypeAdapter(AnyArtifact | Run))
     if isinstance(result, (Artifact, IndexArtifact)):
         return result.ref, retrieval_results(result)
     return None, [result]

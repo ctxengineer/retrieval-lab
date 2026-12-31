@@ -41,9 +41,9 @@ class MetricCheck(BaseModel):
 
     strategy: Strategy
     metric: Quality | Literal["p95_ms"]
-    baseline: float | None
-    candidate: float | None
-    delta: float | None
+    baseline: float
+    candidate: float
+    delta: float
     confidence_95: Interval | None = None
     increase_pct: float | None = None
     status: Status
@@ -87,20 +87,15 @@ def _exceeds(value: float, limit: float) -> bool:
 
 
 def _latency(before: Report, after: Report, limits: Thresholds) -> MetricCheck:
-    a = before.performance.p95_ms if before.performance else None
-    b = after.performance.p95_ms if after.performance else None
-    if any(x is not None and (x < 0 or not isfinite(x)) for x in (a, b)):
-        raise ValueError("P95 latency must be finite and nonnegative")
-    delta = b - a if a is not None and b is not None else None
-    pct = delta / a * 100 if delta is not None and a else None
+    a, b = before.performance.p95_ms, after.performance.p95_ms
+    delta = b - a
+    pct = delta / a * 100 if a else None
     status: Status = "advisory"
     if (limit := limits.max_p95_increase_pct) is not None:
         if pct is None:
             raise ValueError("A P95 limit requires both timings and a positive baseline latency")
         status = "fail" if _exceeds(pct, limit) else "pass"
     if limits.max_p95_ms is not None:
-        if b is None:
-            raise ValueError("An absolute P95 budget requires candidate timing")
         if _exceeds(b, limits.max_p95_ms):
             status = "fail"
         elif status == "advisory":

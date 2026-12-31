@@ -1,6 +1,7 @@
 {
-  "schema_version": 1,
-  "id": "a8417ea1da11a6d842f87dc81bcdc9da",
+  "schema_version": 2,
+  "id": "0468162977014b9b811124f36a9f47fe",
+  "parent_id": null,
   "procedure_id": "bd6bff37e596baec01f56cdf3d7b400fb4e346403208a1eb6e695087b68c4e05",
   "procedure": {
     "top_k": 2,
@@ -14,10 +15,13 @@
     "bm25_b": 0.75,
     "seed": 42,
     "bootstrap_samples": 2000,
+    "hourly_usd": null,
+    "embedding_usd_per_million": null,
     "command": "run",
     "name": "ci",
     "dataset": "questions.jsonl",
     "documents": "documents",
+    "query_limit": null,
     "strategies": [
       "bm25",
       "vector",
@@ -33,7 +37,7 @@
         "reports": [
           {
             "schema_version": 1,
-            "created_at": "2026-12-17T07:34:19.848572Z",
+            "created_at": "2026-12-31T12:43:20.234419Z",
             "strategy": "bm25",
             "config": {
               "top_k": 2,
@@ -46,7 +50,9 @@
               "bm25_k1": 1.5,
               "bm25_b": 0.75,
               "seed": 42,
-              "bootstrap_samples": 2000
+              "bootstrap_samples": 2000,
+              "hourly_usd": null,
+              "embedding_usd_per_million": null
             },
             "corpus_sha256": "3a0b20407f81232fc6c77911803892a4aaec67cb94a794c0d93fcbd487b3e3e2",
             "dataset_sha256": "1ff7ec51bba9ea01a0883c879a4fc7b4bd19a4f2cd8fcddad4aad22983d0cc43",
@@ -59,6 +65,22 @@
             },
             "queries": [
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 1,
+                      "rank": 1,
+                      "score": 0.6432778835296631
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 1,
+                      "rank": 1,
+                      "score": 0.6432778835296631
+                    }
+                  }
+                },
                 "question": {
                   "id": "q1",
                   "query": "E104",
@@ -73,7 +95,12 @@
                   {
                     "document_id": "controllers/faults",
                     "chunk_index": 0,
-                    "score": 0.6432778835296631
+                    "score": 0.6432778835296631,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   }
                 ],
                 "metrics": {
@@ -81,12 +108,42 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 0.024999957531690598,
+                "latency_ms": 0.033499993151053786,
                 "stage_ms": {
-                  "bm25": 0.02237502485513687
+                  "bm25": 0.029582995921373367
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/display": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.4838952124118805
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.4838952124118805
+                    }
+                  },
+                  "compatibility": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.7758388519287109
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.7758388519287109
+                    }
+                  }
+                },
                 "question": {
                   "id": "q2",
                   "query": "firmware version",
@@ -102,12 +159,22 @@
                   {
                     "document_id": "compatibility",
                     "chunk_index": 0,
-                    "score": 0.7758388519287109
+                    "score": 0.7758388519287109,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   },
                   {
                     "document_id": "controllers/display",
                     "chunk_index": 0,
-                    "score": 0.4838952124118805
+                    "score": 0.4838952124118805,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   }
                 ],
                 "metrics": {
@@ -115,12 +182,28 @@
                   "mrr": 1.0,
                   "ndcg": 0.8597186998521972
                 },
-                "latency_ms": 0.024958979338407516,
+                "latency_ms": 0.04129199078306556,
                 "stage_ms": {
-                  "bm25": 0.023292144760489464
+                  "bm25": 0.03945801290683448
                 }
               },
               {
+                "relevant_stages": {
+                  "compatibility": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 1.7941160202026367
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 1.7941160202026367
+                    }
+                  }
+                },
                 "question": {
                   "id": "q3",
                   "query": "S-30 minimum firmware",
@@ -135,12 +218,22 @@
                   {
                     "document_id": "compatibility",
                     "chunk_index": 0,
-                    "score": 1.7941160202026367
+                    "score": 1.7941160202026367,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   },
                   {
                     "document_id": "controllers/display",
                     "chunk_index": 0,
-                    "score": 0.24194760620594025
+                    "score": 0.24194760620594025,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   }
                 ],
                 "metrics": {
@@ -148,12 +241,42 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 0.01979200169444084,
+                "latency_ms": 0.02254202263429761,
                 "stage_ms": {
-                  "bm25": 0.018832972273230553
+                  "bm25": 0.021333020413294435
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.7580230236053467
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.7580230236053467
+                    }
+                  },
+                  "gateway": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.9091796875
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.9091796875
+                    }
+                  }
+                },
                 "question": {
                   "id": "q4",
                   "query": "duplicate address E207",
@@ -169,12 +292,22 @@
                   {
                     "document_id": "gateway",
                     "chunk_index": 0,
-                    "score": 0.9091796875
+                    "score": 0.9091796875,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   },
                   {
                     "document_id": "controllers/faults",
                     "chunk_index": 0,
-                    "score": 0.7580230236053467
+                    "score": 0.7580230236053467,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   }
                 ],
                 "metrics": {
@@ -182,12 +315,28 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 0.017458107322454453,
+                "latency_ms": 0.018166989320889115,
                 "stage_ms": {
-                  "bm25": 0.016709091141819954
+                  "bm25": 0.01737498678267002
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "bm25": {
+                      "status": "outside_pool",
+                      "depth": 0,
+                      "rank": null,
+                      "score": null
+                    },
+                    "final": {
+                      "status": "outside_cutoff",
+                      "depth": 0,
+                      "rank": null,
+                      "score": null
+                    }
+                  }
+                },
                 "question": {
                   "id": "q5",
                   "query": "probe disconnected",
@@ -204,20 +353,22 @@
                   "mrr": 0.0,
                   "ndcg": 0.0
                 },
-                "latency_ms": 0.010082963854074478,
+                "latency_ms": 0.010832998668774962,
                 "stage_ms": {
-                  "bm25": 0.009415904060006142
+                  "bm25": 0.010041025234386325
                 }
               }
             ],
             "performance": {
-              "p50_ms": 0.01979200169444084,
-              "p95_ms": 0.024999957531690598,
-              "index_ms": 11.242375010624528,
+              "p50_ms": 0.02254202263429761,
+              "p95_ms": 0.04129199078306556,
+              "index_ms": 8.521375013515353,
+              "embeddings": null,
+              "reranker": null,
               "stages": {
                 "bm25": {
-                  "p50_ms": 0.018832972273230553,
-                  "p95_ms": 0.023292144760489464
+                  "p50_ms": 0.021333020413294435,
+                  "p95_ms": 0.03945801290683448
                 }
               }
             },
@@ -234,11 +385,12 @@
                 "low": 0.3719437399704394,
                 "high": 1.0
               }
-            }
+            },
+            "run": null
           },
           {
             "schema_version": 1,
-            "created_at": "2026-12-17T07:34:19.922058Z",
+            "created_at": "2026-12-31T12:43:20.289278Z",
             "strategy": "vector",
             "config": {
               "top_k": 2,
@@ -251,7 +403,9 @@
               "bm25_k1": 1.5,
               "bm25_b": 0.75,
               "seed": 42,
-              "bootstrap_samples": 2000
+              "bootstrap_samples": 2000,
+              "hourly_usd": null,
+              "embedding_usd_per_million": null
             },
             "corpus_sha256": "3a0b20407f81232fc6c77911803892a4aaec67cb94a794c0d93fcbd487b3e3e2",
             "dataset_sha256": "1ff7ec51bba9ea01a0883c879a4fc7b4bd19a4f2cd8fcddad4aad22983d0cc43",
@@ -264,6 +418,22 @@
             },
             "queries": [
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.3627502918243408
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.3627502918243408
+                    }
+                  }
+                },
                 "question": {
                   "id": "q1",
                   "query": "E104",
@@ -278,12 +448,22 @@
                   {
                     "document_id": "controllers/faults",
                     "chunk_index": 0,
-                    "score": 0.3627502918243408
+                    "score": 0.3627502918243408,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   },
                   {
                     "document_id": "controllers/display",
                     "chunk_index": 0,
-                    "score": 0.22313590347766876
+                    "score": 0.22313590347766876,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   }
                 ],
                 "metrics": {
@@ -291,12 +471,42 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 11.557749938219786,
+                "latency_ms": 8.627125003840774,
                 "stage_ms": {
-                  "vector": 11.552167125046253
+                  "vector": 8.623250003438443
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/display": {
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.35739593417693216
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.35739593417693216
+                    }
+                  },
+                  "compatibility": {
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.4064987413288692
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.4064987413288692
+                    }
+                  }
+                },
                 "question": {
                   "id": "q2",
                   "query": "firmware version",
@@ -312,12 +522,22 @@
                   {
                     "document_id": "compatibility",
                     "chunk_index": 0,
-                    "score": 0.4064987413288692
+                    "score": 0.4064987413288692,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   },
                   {
                     "document_id": "controllers/display",
                     "chunk_index": 0,
-                    "score": 0.35739593417693216
+                    "score": 0.35739593417693216,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   }
                 ],
                 "metrics": {
@@ -325,12 +545,28 @@
                   "mrr": 1.0,
                   "ndcg": 0.8597186998521972
                 },
-                "latency_ms": 10.863250121474266,
+                "latency_ms": 8.834042004309595,
                 "stage_ms": {
-                  "vector": 10.859916917979717
+                  "vector": 8.830000006128103
                 }
               },
               {
+                "relevant_stages": {
+                  "compatibility": {
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.5781161692004043
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.5781161692004043
+                    }
+                  }
+                },
                 "question": {
                   "id": "q3",
                   "query": "S-30 minimum firmware",
@@ -345,12 +581,22 @@
                   {
                     "document_id": "compatibility",
                     "chunk_index": 0,
-                    "score": 0.5781161692004043
+                    "score": 0.5781161692004043,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   },
                   {
                     "document_id": "controllers/display",
                     "chunk_index": 0,
-                    "score": 0.14113810466073795
+                    "score": 0.14113810466073795,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   }
                 ],
                 "metrics": {
@@ -358,12 +604,42 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 11.118416907265782,
+                "latency_ms": 8.946207992266864,
                 "stage_ms": {
-                  "vector": 11.114499997347593
+                  "vector": 8.942624990595505
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.32643715520015837
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.32643715520015837
+                    }
+                  },
+                  "gateway": {
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.5042370407510706
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.5042370407510706
+                    }
+                  }
+                },
                 "question": {
                   "id": "q4",
                   "query": "duplicate address E207",
@@ -379,12 +655,22 @@
                   {
                     "document_id": "gateway",
                     "chunk_index": 0,
-                    "score": 0.5042370407510706
+                    "score": 0.5042370407510706,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   },
                   {
                     "document_id": "controllers/faults",
                     "chunk_index": 0,
-                    "score": 0.32643715520015837
+                    "score": 0.32643715520015837,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   }
                 ],
                 "metrics": {
@@ -392,12 +678,28 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 11.769082862883806,
+                "latency_ms": 8.081667008809745,
                 "stage_ms": {
-                  "vector": 11.764333117753267
+                  "vector": 8.07795801665634
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.2923910269271124
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.2923910269271124
+                    }
+                  }
+                },
                 "question": {
                   "id": "q5",
                   "query": "probe disconnected",
@@ -412,12 +714,22 @@
                   {
                     "document_id": "controllers/faults",
                     "chunk_index": 0,
-                    "score": 0.2923910269271124
+                    "score": 0.2923910269271124,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   },
                   {
                     "document_id": "controllers/display",
                     "chunk_index": 0,
-                    "score": 0.2047312313638664
+                    "score": 0.2047312313638664,
+                    "bm25_rank": null,
+                    "vector_rank": null,
+                    "hybrid_rank": null,
+                    "bm25_score": null,
+                    "vector_score": null
                   }
                 ],
                 "metrics": {
@@ -425,30 +737,31 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 11.809875024482608,
+                "latency_ms": 9.471375000430271,
                 "stage_ms": {
-                  "vector": 11.806624941527843
+                  "vector": 9.4676669978071
                 }
               }
             ],
             "performance": {
-              "p50_ms": 11.557749938219786,
-              "p95_ms": 11.809875024482608,
-              "index_ms": 129.03070799075067,
+              "p50_ms": 8.834042004309595,
+              "p95_ms": 9.471375000430271,
+              "index_ms": 117.90054099401459,
               "embeddings": {
                 "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
                 "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
                 "device": "cpu",
-                "load_ms": 4655.811249976978,
+                "load_ms": 3271.88145800028,
                 "encoded": 4,
                 "cached": 0,
                 "index_tokens": 199,
                 "query_tokens": 34
               },
+              "reranker": null,
               "stages": {
                 "vector": {
-                  "p50_ms": 11.552167125046253,
-                  "p95_ms": 11.806624941527843
+                  "p50_ms": 8.830000006128103,
+                  "p95_ms": 9.4676669978071
                 }
               }
             },
@@ -465,11 +778,12 @@
                 "low": 0.9158312199113183,
                 "high": 1.0
               }
-            }
+            },
+            "run": null
           },
           {
             "schema_version": 1,
-            "created_at": "2026-12-17T07:34:19.990471Z",
+            "created_at": "2026-12-31T12:43:20.342822Z",
             "strategy": "hybrid",
             "config": {
               "top_k": 2,
@@ -482,7 +796,9 @@
               "bm25_k1": 1.5,
               "bm25_b": 0.75,
               "seed": 42,
-              "bootstrap_samples": 2000
+              "bootstrap_samples": 2000,
+              "hourly_usd": null,
+              "embedding_usd_per_million": null
             },
             "corpus_sha256": "3a0b20407f81232fc6c77911803892a4aaec67cb94a794c0d93fcbd487b3e3e2",
             "dataset_sha256": "1ff7ec51bba9ea01a0883c879a4fc7b4bd19a4f2cd8fcddad4aad22983d0cc43",
@@ -495,6 +811,34 @@
             },
             "queries": [
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 1,
+                      "rank": 1,
+                      "score": 0.6432778835296631
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.3627502918243408
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    }
+                  }
+                },
                 "question": {
                   "id": "q1",
                   "query": "E104",
@@ -512,14 +856,19 @@
                     "score": 0.03278688524590164,
                     "bm25_rank": 1,
                     "vector_rank": 1,
-                    "hybrid_rank": 1
+                    "hybrid_rank": 1,
+                    "bm25_score": 0.6432778835296631,
+                    "vector_score": 0.3627502918243408
                   },
                   {
                     "document_id": "controllers/display",
                     "chunk_index": 0,
                     "score": 0.016129032258064516,
+                    "bm25_rank": null,
                     "vector_rank": 2,
-                    "hybrid_rank": 2
+                    "hybrid_rank": 2,
+                    "bm25_score": null,
+                    "vector_score": 0.22313590347766876
                   }
                 ],
                 "metrics": {
@@ -527,14 +876,68 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 10.510334046557546,
+                "latency_ms": 9.023499995237216,
                 "stage_ms": {
-                  "bm25": 0.09487499482929707,
-                  "vector": 10.38304204121232,
-                  "fusion": 0.025166897103190422
+                  "bm25": 0.09099999442696571,
+                  "vector": 8.896500017726794,
+                  "fusion": 0.023541011614724994
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/display": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.4838952124118805
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 2,
+                      "score": 0.35739593417693216
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 2,
+                      "score": 0.03225806451612903
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.03225806451612903
+                    }
+                  },
+                  "compatibility": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.7758388519287109
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.4064987413288692
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    }
+                  }
+                },
                 "question": {
                   "id": "q2",
                   "query": "firmware version",
@@ -553,7 +956,9 @@
                     "score": 0.03278688524590164,
                     "bm25_rank": 1,
                     "vector_rank": 1,
-                    "hybrid_rank": 1
+                    "hybrid_rank": 1,
+                    "bm25_score": 0.7758388519287109,
+                    "vector_score": 0.4064987413288692
                   },
                   {
                     "document_id": "controllers/display",
@@ -561,7 +966,9 @@
                     "score": 0.03225806451612903,
                     "bm25_rank": 2,
                     "vector_rank": 2,
-                    "hybrid_rank": 2
+                    "hybrid_rank": 2,
+                    "bm25_score": 0.4838952124118805,
+                    "vector_score": 0.35739593417693216
                   }
                 ],
                 "metrics": {
@@ -569,14 +976,42 @@
                   "mrr": 1.0,
                   "ndcg": 0.8597186998521972
                 },
-                "latency_ms": 11.655375128611922,
+                "latency_ms": 8.254874992417172,
                 "stage_ms": {
-                  "bm25": 0.10012509301304817,
-                  "vector": 11.525582987815142,
-                  "fusion": 0.02395804040133953
+                  "bm25": 0.06754198693670332,
+                  "vector": 8.162040991010144,
+                  "fusion": 0.018875027308240533
                 }
               },
               {
+                "relevant_stages": {
+                  "compatibility": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 1.7941160202026367
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.5781161692004043
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    }
+                  }
+                },
                 "question": {
                   "id": "q3",
                   "query": "S-30 minimum firmware",
@@ -594,7 +1029,9 @@
                     "score": 0.03278688524590164,
                     "bm25_rank": 1,
                     "vector_rank": 1,
-                    "hybrid_rank": 1
+                    "hybrid_rank": 1,
+                    "bm25_score": 1.7941160202026367,
+                    "vector_score": 0.5781161692004043
                   },
                   {
                     "document_id": "controllers/display",
@@ -602,7 +1039,9 @@
                     "score": 0.03225806451612903,
                     "bm25_rank": 2,
                     "vector_rank": 2,
-                    "hybrid_rank": 2
+                    "hybrid_rank": 2,
+                    "bm25_score": 0.24194760620594025,
+                    "vector_score": 0.14113810466073795
                   }
                 ],
                 "metrics": {
@@ -610,14 +1049,68 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 11.884166160598397,
+                "latency_ms": 10.46429100097157,
                 "stage_ms": {
-                  "bm25": 0.08770893327891827,
-                  "vector": 11.770833050832152,
-                  "fusion": 0.019750092178583145
+                  "bm25": 0.07658300455659628,
+                  "vector": 10.35741699161008,
+                  "fusion": 0.024459004634991288
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.7580230236053467
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 2,
+                      "score": 0.32643715520015837
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 2,
+                      "score": 0.03225806451612903
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.03225806451612903
+                    }
+                  },
+                  "gateway": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.9091796875
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.5042370407510706
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    }
+                  }
+                },
                 "question": {
                   "id": "q4",
                   "query": "duplicate address E207",
@@ -636,7 +1129,9 @@
                     "score": 0.03278688524590164,
                     "bm25_rank": 1,
                     "vector_rank": 1,
-                    "hybrid_rank": 1
+                    "hybrid_rank": 1,
+                    "bm25_score": 0.9091796875,
+                    "vector_score": 0.5042370407510706
                   },
                   {
                     "document_id": "controllers/faults",
@@ -644,7 +1139,9 @@
                     "score": 0.03225806451612903,
                     "bm25_rank": 2,
                     "vector_rank": 2,
-                    "hybrid_rank": 2
+                    "hybrid_rank": 2,
+                    "bm25_score": 0.7580230236053467,
+                    "vector_score": 0.32643715520015837
                   }
                 ],
                 "metrics": {
@@ -652,14 +1149,42 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 10.923000052571297,
+                "latency_ms": 8.441207988653332,
                 "stage_ms": {
-                  "bm25": 0.09050010703504086,
-                  "vector": 10.803749784827232,
-                  "fusion": 0.023792032152414322
+                  "bm25": 0.07000000914558768,
+                  "vector": 8.344125002622604,
+                  "fusion": 0.01970797893591225
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "bm25": {
+                      "status": "outside_pool",
+                      "depth": 0,
+                      "rank": null,
+                      "score": null
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.2923910269271124
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.01639344262295082
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.01639344262295082
+                    }
+                  }
+                },
                 "question": {
                   "id": "q5",
                   "query": "probe disconnected",
@@ -675,15 +1200,21 @@
                     "document_id": "controllers/faults",
                     "chunk_index": 0,
                     "score": 0.01639344262295082,
+                    "bm25_rank": null,
                     "vector_rank": 1,
-                    "hybrid_rank": 1
+                    "hybrid_rank": 1,
+                    "bm25_score": null,
+                    "vector_score": 0.2923910269271124
                   },
                   {
                     "document_id": "controllers/display",
                     "chunk_index": 0,
                     "score": 0.016129032258064516,
+                    "bm25_rank": null,
                     "vector_rank": 2,
-                    "hybrid_rank": 2
+                    "hybrid_rank": 2,
+                    "bm25_score": null,
+                    "vector_score": 0.2047312313638664
                   }
                 ],
                 "metrics": {
@@ -691,40 +1222,41 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 10.681957937777042,
+                "latency_ms": 8.135957992635667,
                 "stage_ms": {
-                  "bm25": 0.062166014686226845,
-                  "vector": 10.591666912660003,
-                  "fusion": 0.019042054191231728
+                  "bm25": 0.05370899452827871,
+                  "vector": 8.055875019636005,
+                  "fusion": 0.01720900763757527
                 }
               }
             ],
             "performance": {
-              "p50_ms": 10.923000052571297,
-              "p95_ms": 11.884166160598397,
-              "index_ms": 140.2730830013752,
+              "p50_ms": 8.441207988653332,
+              "p95_ms": 10.46429100097157,
+              "index_ms": 126.42191600752994,
               "embeddings": {
                 "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
                 "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
                 "device": "cpu",
-                "load_ms": 4655.811249976978,
+                "load_ms": 3271.88145800028,
                 "encoded": 4,
                 "cached": 0,
                 "index_tokens": 199,
                 "query_tokens": 34
               },
+              "reranker": null,
               "stages": {
                 "bm25": {
-                  "p50_ms": 0.09050010703504086,
-                  "p95_ms": 0.10012509301304817
+                  "p50_ms": 0.07000000914558768,
+                  "p95_ms": 0.09099999442696571
                 },
                 "vector": {
-                  "p50_ms": 10.803749784827232,
-                  "p95_ms": 11.770833050832152
+                  "p50_ms": 8.344125002622604,
+                  "p95_ms": 10.35741699161008
                 },
                 "fusion": {
-                  "p50_ms": 0.023792032152414322,
-                  "p95_ms": 0.025166897103190422
+                  "p50_ms": 0.01970797893591225,
+                  "p95_ms": 0.024459004634991288
                 }
               }
             },
@@ -741,11 +1273,12 @@
                 "low": 0.9158312199113183,
                 "high": 1.0
               }
-            }
+            },
+            "run": null
           },
           {
             "schema_version": 1,
-            "created_at": "2026-12-17T07:34:20.334270Z",
+            "created_at": "2026-12-31T12:43:20.626144Z",
             "strategy": "rerank",
             "config": {
               "top_k": 2,
@@ -758,7 +1291,9 @@
               "bm25_k1": 1.5,
               "bm25_b": 0.75,
               "seed": 42,
-              "bootstrap_samples": 2000
+              "bootstrap_samples": 2000,
+              "hourly_usd": null,
+              "embedding_usd_per_million": null
             },
             "corpus_sha256": "3a0b20407f81232fc6c77911803892a4aaec67cb94a794c0d93fcbd487b3e3e2",
             "dataset_sha256": "1ff7ec51bba9ea01a0883c879a4fc7b4bd19a4f2cd8fcddad4aad22983d0cc43",
@@ -771,6 +1306,40 @@
             },
             "queries": [
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 1,
+                      "rank": 1,
+                      "score": 0.6432778835296631
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.3627502918243408
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    },
+                    "rerank": {
+                      "status": "ranked",
+                      "depth": 3,
+                      "rank": 1,
+                      "score": 7.280304431915283
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 7.280304431915283
+                    }
+                  }
+                },
                 "question": {
                   "id": "q1",
                   "query": "E104",
@@ -788,14 +1357,19 @@
                     "score": 7.280304431915283,
                     "bm25_rank": 1,
                     "vector_rank": 1,
-                    "hybrid_rank": 1
+                    "hybrid_rank": 1,
+                    "bm25_score": 0.6432778835296631,
+                    "vector_score": 0.3627502918243408
                   },
                   {
                     "document_id": "compatibility",
                     "chunk_index": 0,
                     "score": -10.21635913848877,
+                    "bm25_rank": null,
                     "vector_rank": 3,
-                    "hybrid_rank": 3
+                    "hybrid_rank": 3,
+                    "bm25_score": null,
+                    "vector_score": 0.1891147494316101
                   }
                 ],
                 "metrics": {
@@ -803,15 +1377,81 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 29.697916004806757,
+                "latency_ms": 25.014832994202152,
                 "stage_ms": {
-                  "bm25": 0.07812492549419403,
-                  "vector": 10.630707954987884,
-                  "fusion": 0.021916814148426056,
-                  "rerank": 18.958125030621886
+                  "bm25": 0.07066698162816465,
+                  "vector": 11.551542003871873,
+                  "fusion": 0.019499973859637976,
+                  "rerank": 13.366708997637033
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/display": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.4838952124118805
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 2,
+                      "score": 0.35739593417693216
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 2,
+                      "score": 0.03225806451612903
+                    },
+                    "rerank": {
+                      "status": "ranked",
+                      "depth": 3,
+                      "rank": 2,
+                      "score": 4.593384265899658
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 4.593384265899658
+                    }
+                  },
+                  "compatibility": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.7758388519287109
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.4064987413288692
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    },
+                    "rerank": {
+                      "status": "ranked",
+                      "depth": 3,
+                      "rank": 1,
+                      "score": 5.514248847961426
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 5.514248847961426
+                    }
+                  }
+                },
                 "question": {
                   "id": "q2",
                   "query": "firmware version",
@@ -830,7 +1470,9 @@
                     "score": 5.514248847961426,
                     "bm25_rank": 1,
                     "vector_rank": 1,
-                    "hybrid_rank": 1
+                    "hybrid_rank": 1,
+                    "bm25_score": 0.7758388519287109,
+                    "vector_score": 0.4064987413288692
                   },
                   {
                     "document_id": "controllers/display",
@@ -838,7 +1480,9 @@
                     "score": 4.593384265899658,
                     "bm25_rank": 2,
                     "vector_rank": 2,
-                    "hybrid_rank": 2
+                    "hybrid_rank": 2,
+                    "bm25_score": 0.4838952124118805,
+                    "vector_score": 0.35739593417693216
                   }
                 ],
                 "metrics": {
@@ -846,15 +1490,49 @@
                   "mrr": 1.0,
                   "ndcg": 0.8597186998521972
                 },
-                "latency_ms": 37.0369590818882,
+                "latency_ms": 28.06837498792447,
                 "stage_ms": {
-                  "bm25": 0.08433288894593716,
-                  "vector": 16.894540982320905,
-                  "fusion": 0.025582965463399887,
-                  "rerank": 20.023667020723224
+                  "bm25": 0.06591700366698205,
+                  "vector": 13.752500002738088,
+                  "fusion": 0.020832987502217293,
+                  "rerank": 14.216667012078688
                 }
               },
               {
+                "relevant_stages": {
+                  "compatibility": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 1.7941160202026367
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.5781161692004043
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    },
+                    "rerank": {
+                      "status": "ranked",
+                      "depth": 3,
+                      "rank": 1,
+                      "score": 8.062028884887695
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 8.062028884887695
+                    }
+                  }
+                },
                 "question": {
                   "id": "q3",
                   "query": "S-30 minimum firmware",
@@ -872,7 +1550,9 @@
                     "score": 8.062028884887695,
                     "bm25_rank": 1,
                     "vector_rank": 1,
-                    "hybrid_rank": 1
+                    "hybrid_rank": 1,
+                    "bm25_score": 1.7941160202026367,
+                    "vector_score": 0.5781161692004043
                   },
                   {
                     "document_id": "controllers/display",
@@ -880,7 +1560,9 @@
                     "score": -9.958093643188477,
                     "bm25_rank": 2,
                     "vector_rank": 2,
-                    "hybrid_rank": 2
+                    "hybrid_rank": 2,
+                    "bm25_score": 0.24194760620594025,
+                    "vector_score": 0.14113810466073795
                   }
                 ],
                 "metrics": {
@@ -888,15 +1570,81 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 35.770250018686056,
+                "latency_ms": 28.99741698638536,
                 "stage_ms": {
-                  "bm25": 0.07991702295839787,
-                  "vector": 12.423292035236955,
-                  "fusion": 0.021792016923427582,
-                  "rerank": 23.23541697114706
+                  "bm25": 0.07425001240335405,
+                  "vector": 15.968916995916516,
+                  "fusion": 0.021083018509671092,
+                  "rerank": 12.919625005451962
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 0.7580230236053467
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 2,
+                      "score": 0.32643715520015837
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 2,
+                      "score": 0.03225806451612903
+                    },
+                    "rerank": {
+                      "status": "ranked",
+                      "depth": 3,
+                      "rank": 2,
+                      "score": 5.835299491882324
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 2,
+                      "score": 5.835299491882324
+                    }
+                  },
+                  "gateway": {
+                    "bm25": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 0.9091796875
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.5042370407510706
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.03278688524590164
+                    },
+                    "rerank": {
+                      "status": "ranked",
+                      "depth": 3,
+                      "rank": 1,
+                      "score": 7.2676472663879395
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": 7.2676472663879395
+                    }
+                  }
+                },
                 "question": {
                   "id": "q4",
                   "query": "duplicate address E207",
@@ -915,7 +1663,9 @@
                     "score": 7.2676472663879395,
                     "bm25_rank": 1,
                     "vector_rank": 1,
-                    "hybrid_rank": 1
+                    "hybrid_rank": 1,
+                    "bm25_score": 0.9091796875,
+                    "vector_score": 0.5042370407510706
                   },
                   {
                     "document_id": "controllers/faults",
@@ -923,7 +1673,9 @@
                     "score": 5.835299491882324,
                     "bm25_rank": 2,
                     "vector_rank": 2,
-                    "hybrid_rank": 2
+                    "hybrid_rank": 2,
+                    "bm25_score": 0.7580230236053467,
+                    "vector_score": 0.32643715520015837
                   }
                 ],
                 "metrics": {
@@ -931,15 +1683,49 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 33.410125179216266,
+                "latency_ms": 37.8677079861518,
                 "stage_ms": {
-                  "bm25": 0.09108404628932476,
-                  "vector": 14.527624938637018,
-                  "fusion": 0.02354104071855545,
-                  "rerank": 18.75445805490017
+                  "bm25": 0.07100001676008105,
+                  "vector": 22.770167008275166,
+                  "fusion": 0.022499996703118086,
+                  "rerank": 14.992957992944866
                 }
               },
               {
+                "relevant_stages": {
+                  "controllers/faults": {
+                    "bm25": {
+                      "status": "outside_pool",
+                      "depth": 0,
+                      "rank": null,
+                      "score": null
+                    },
+                    "vector": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.2923910269271124
+                    },
+                    "fusion": {
+                      "status": "ranked",
+                      "depth": 4,
+                      "rank": 1,
+                      "score": 0.01639344262295082
+                    },
+                    "rerank": {
+                      "status": "ranked",
+                      "depth": 3,
+                      "rank": 1,
+                      "score": -10.103193283081055
+                    },
+                    "final": {
+                      "status": "ranked",
+                      "depth": 2,
+                      "rank": 1,
+                      "score": -10.103193283081055
+                    }
+                  }
+                },
                 "question": {
                   "id": "q5",
                   "query": "probe disconnected",
@@ -955,15 +1741,21 @@
                     "document_id": "controllers/faults",
                     "chunk_index": 0,
                     "score": -10.103193283081055,
+                    "bm25_rank": null,
                     "vector_rank": 1,
-                    "hybrid_rank": 1
+                    "hybrid_rank": 1,
+                    "bm25_score": null,
+                    "vector_score": 0.2923910269271124
                   },
                   {
                     "document_id": "gateway",
                     "chunk_index": 0,
                     "score": -11.299551010131836,
+                    "bm25_rank": null,
                     "vector_rank": 3,
-                    "hybrid_rank": 3
+                    "hybrid_rank": 3,
+                    "bm25_score": null,
+                    "vector_score": 0.14201048457435073
                   }
                 ],
                 "metrics": {
@@ -971,24 +1763,24 @@
                   "mrr": 1.0,
                   "ndcg": 1.0
                 },
-                "latency_ms": 28.116333996877074,
+                "latency_ms": 29.78991699637845,
                 "stage_ms": {
-                  "bm25": 0.07070903666317463,
-                  "vector": 10.633333120495081,
-                  "fusion": 0.019833911210298538,
-                  "rerank": 17.382999882102013
+                  "bm25": 0.05316600436344743,
+                  "vector": 15.444166987435892,
+                  "fusion": 0.019416998839005828,
+                  "rerank": 14.262833021348342
                 }
               }
             ],
             "performance": {
-              "p50_ms": 33.410125179216266,
-              "p95_ms": 37.0369590818882,
-              "index_ms": 140.2730830013752,
+              "p50_ms": 28.99741698638536,
+              "p95_ms": 37.8677079861518,
+              "index_ms": 126.42191600752994,
               "embeddings": {
                 "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
                 "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
                 "device": "cpu",
-                "load_ms": 4655.811249976978,
+                "load_ms": 3271.88145800028,
                 "encoded": 4,
                 "cached": 0,
                 "index_tokens": 199,
@@ -998,24 +1790,24 @@
                 "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
                 "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
                 "device": "cpu",
-                "load_ms": 53.27879195101559
+                "load_ms": 45.75862499768846
               },
               "stages": {
                 "bm25": {
-                  "p50_ms": 0.07991702295839787,
-                  "p95_ms": 0.09108404628932476
+                  "p50_ms": 0.07066698162816465,
+                  "p95_ms": 0.07425001240335405
                 },
                 "vector": {
-                  "p50_ms": 12.423292035236955,
-                  "p95_ms": 16.894540982320905
+                  "p50_ms": 15.444166987435892,
+                  "p95_ms": 22.770167008275166
                 },
                 "fusion": {
-                  "p50_ms": 0.021916814148426056,
-                  "p95_ms": 0.025582965463399887
+                  "p50_ms": 0.020832987502217293,
+                  "p95_ms": 0.022499996703118086
                 },
                 "rerank": {
-                  "p50_ms": 18.958125030621886,
-                  "p95_ms": 23.23541697114706
+                  "p50_ms": 14.216667012078688,
+                  "p95_ms": 14.992957992944866
                 }
               }
             },
@@ -1032,13 +1824,14 @@
                 "low": 0.9158312199113183,
                 "high": 1.0
               }
-            }
+            },
+            "run": null
           }
         ],
         "run": {
-          "id": "30cf33c97786",
+          "id": "e02d2a2606de",
           "name": "ci",
-          "created_at": "2026-12-17T07:34:15.041444Z",
+          "created_at": "2026-12-31T12:43:16.792263Z",
           "strategies": [
             "bm25",
             "vector",
@@ -1056,7 +1849,9 @@
             "bm25_k1": 1.5,
             "bm25_b": 0.75,
             "seed": 42,
-            "bootstrap_samples": 2000
+            "bootstrap_samples": 2000,
+            "hourly_usd": null,
+            "embedding_usd_per_million": null
           },
           "environment": {
             "system": "Darwin",
@@ -1071,20 +1866,25 @@
               "sentence-transformers": "6.3.0",
               "pgvector": "0.5.1"
             },
-            "git_commit": "7cf60a596d3aa2965c59f9a9ca50542a1b8f28f4",
+            "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+            "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
             "git_dirty": false
           },
           "dataset": "questions.jsonl",
-          "elapsed_s": 5.293411749880761,
-          "cpu_s": 4.309637,
-          "process_peak_rss_mib": 560.078125,
-          "embedding_tokens": 301
+          "query_limit": null,
+          "sampling_seed": null,
+          "elapsed_s": 3.834652209014166,
+          "cpu_s": 3.273269,
+          "process_peak_rss_mib": 566.65625,
+          "embedding_tokens": 301,
+          "compute_usd": null,
+          "embedding_usd": null
         }
       }
     ]
   },
   "metadata": {
-    "created_at": "2026-12-17T07:34:15.041444Z",
+    "created_at": "2026-12-31T12:43:16.792263Z",
     "environment": {
       "system": "Darwin",
       "machine": "arm64",
@@ -1098,10 +1898,29 @@
         "sentence-transformers": "6.3.0",
         "pgvector": "0.5.1"
       },
-      "git_commit": "7cf60a596d3aa2965c59f9a9ca50542a1b8f28f4",
+      "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+      "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
       "git_dirty": false
     },
-    "source_sha256": "a8417ea1da11a6d842f87dc81bcdc9dad963244619ac074d0c707b9441976cf8",
-    "threads": {}
-  }
+    "threads": {},
+    "manifest": {
+      "kind": "directory",
+      "documents": "documents",
+      "dataset": "questions.jsonl",
+      "document_count": 4,
+      "question_count": 5,
+      "selected_count": 5,
+      "raw_sha256": {
+        "questions": "8fb0790c12b45ef80e9ac9948427e496121bf00fad7e6d77b6b009bfcd0f38a8",
+        "document_tree": "2212fdfce7d7a5e1fc30c0f894f48993d7310079532cb8e5815494d98671e213"
+      },
+      "corpus_sha256": "3a0b20407f81232fc6c77911803892a4aaec67cb94a794c0d93fcbd487b3e3e2",
+      "dataset_sha256": "1ff7ec51bba9ea01a0883c879a4fc7b4bd19a4f2cd8fcddad4aad22983d0cc43",
+      "sections_sha256": "4fc4409d2f2d78239afa0388407eb439dd5982dbc217df0fc6c5e38b590e459c",
+      "provenance": null
+    },
+    "source_sha256": null,
+    "omitted_queries": null
+  },
+  "parent_configuration": null
 }

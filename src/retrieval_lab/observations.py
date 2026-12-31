@@ -53,7 +53,7 @@ class QuerySide(TypedDict):
     relevant_ranks: dict[str, int]
     hits: NotRequired[list[dict[str, JsonValue]]]
     relevant_stages: NotRequired[dict[str, JsonValue] | None]
-    latency_ms: NotRequired[float | None]
+    latency_ms: NotRequired[float]
     snippets: NotRequired[dict[str, str]]
 
 
@@ -67,18 +67,13 @@ class QueryChange(TypedDict):
 
 def measurements(run: Result, view: str) -> dict[str, JsonValue]:
     if view == "timings":
-        return {
-            r.strategy: r.performance.model_dump(mode="json") if r.performance else None
-            for r in reports(run)
-        }
+        return {r.strategy: r.performance.model_dump(mode="json") for r in reports(run)}
     return {
         r.strategy: {
             **r.metrics.model_dump(),
-            "p50_ms": r.performance.p50_ms if r.performance else None,
-            "p95_ms": r.performance.p95_ms if r.performance else None,
-            "confidence_95": {k: v.model_dump() for k, v in r.confidence_95.items()}
-            if r.confidence_95
-            else None,
+            "p50_ms": r.performance.p50_ms,
+            "p95_ms": r.performance.p95_ms,
+            "confidence_95": {k: v.model_dump() for k, v in r.confidence_95.items()},
             "hit_at_1": sum(q.metrics.mrr == 1 for q in r.queries) if r.queries else None,
             "hit_at_k": sum(q.metrics.recall > 0 for q in r.queries) if r.queries else None,
         }

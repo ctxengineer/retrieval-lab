@@ -40,7 +40,7 @@ within it.
 | Reader | Accepted input | Returned data |
 | --- | --- | --- |
 | `sdk.load(path)` | A `str` or `Path` pointing to a report, comparison, sweep array or complete retrieval artifact | One item per configuration, even for a single run. |
-| `sdk.load_artifact(path)` | A `Path` pointing to a versioned artifact | An `sdk.Artifact` for retrieval or an `sdk.IndexArtifact` for an index benchmark. |
+| `sdk.load_artifact(path)` | A `Path` pointing to a version 2 artifact | An `sdk.Artifact` for retrieval or an `sdk.IndexArtifact` for an index benchmark. |
 
 `sdk.AnyArtifact` is the union of the two artifact types. Check the type
 with `isinstance` before reading retrieval-specific fields. A missing file
@@ -249,7 +249,7 @@ PostgreSQL needs pgvector for this benchmark.
 | Type | Fields and behavior |
 | --- | --- |
 | `sdk.Result` | One configuration. A single strategy returns a `Report`. A `Comparison` groups several strategies in `.reports`. Both expose optional `.run` metadata. |
-| `Report` | `.config` holds the settings, `.metrics` holds aggregate scores, `.queries` holds individual rankings and `.performance` holds optional timing measurements. |
+| `Report` | `.config` holds the settings, `.metrics` holds aggregate scores, `.queries` holds individual rankings and `.performance` holds the required timing measurements. |
 | `sdk.Artifact` | `.procedure` describes the execution. `.result.runs` contains one result per configuration. `.metadata` records provenance. `.parent_id` and `.parent_configuration` identify the source of a replay. |
 | `sdk.IndexArtifact` | `.procedure` is an `IndexProcedure` and `.result` is an `IndexResult`. |
 
@@ -258,7 +258,7 @@ Import `Report` and `Comparison` from `retrieval_lab.models` for type checks.
 Each result in `Report.queries` has a `.question`, ranked `.hits` and
 per-question `.metrics`. A comparison contains one report per strategy.
 
-`sdk.check` takes one configuration per side and requires the same strategies
+`sdk.check` requires distinct run IDs and the same strategies
 in addition to the [comparison requirements](#compare-rankings). Incompatible
 inputs raise `ValueError`. A threshold failure returns a verdict with
 `passed=False` and individual decisions in `checks`.

@@ -448,7 +448,10 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert "docker compose up --detach --wait db" in doctor["checks"]["postgresql"]["action"]
     verified = json.loads(cli("verify", ref, repeat["ref"], "--json").stdout)
     assert verified["passed"] and verified["evaluated"] == 1 and verified["raw_inputs_match"]
-    drift = json.loads(original)
+    for operation in ("verify", "check"):
+        error = cli(operation, ref, str(source), "--json", exit_code=1)
+        assert "distinct" in json.loads(error.stderr)["error"]["message"]
+    drift = json.loads(Path(repeat["artifact"]).read_bytes())
     drift["result"]["runs"][0]["queries"][0]["hits"][0]["score"] += 0.1
     Path("drift.json").write_text(json.dumps(drift))
     scores = json.loads(cli("verify", ref, "drift.json", "--json", exit_code=1).stdout)
@@ -504,15 +507,19 @@ def test_published_experiments_and_discovery(
     assert "rrf_k" in json.loads(cli("describe", "hybrid", "--json").stdout)["description"]
     assert "warm-up" in cli("describe", "p95-ms").stdout
     assert "…" not in cli("run", "--help").stdout
-    metrics = json.loads(cli("get", "metrics", "@a8417ea1", "--json").stdout)["runs"][0]["metrics"]
+    baseline = sdk.load_artifact(EXAMPLES / "results/baseline.json").ref
+    study = sdk.load_artifact(
+        EXAMPLES.parent / "retrieval-strategies/results/strategy-comparison.json"
+    ).ref
+    metrics = json.loads(cli("get", "metrics", baseline, "--json").stdout)["runs"][0]["metrics"]
     assert metrics["bm25"]["p50_ms"] <= metrics["bm25"]["p95_ms"]
     assert metrics["bm25"]["confidence_95"]["mrr"]["high"] <= 1
     assert metrics["bm25"]["hit_at_1"] <= metrics["bm25"]["hit_at_k"] == 4
-    assert json.loads(cli("get", "artifact", "@a8417ea1", "--json").stdout) == json.loads(
+    assert json.loads(cli("get", "artifact", baseline, "--json").stdout) == json.loads(
         (EXAMPLES / "results/baseline.json").read_bytes()
     )
-    same = ["compare", "@a8417ea1"]
-    assert "--strategies" in cli(*same, "@a8417ea1", "--json", exit_code=2).stderr
+    same = ["compare", baseline]
+    assert "--strategies" in cli(*same, baseline, "--json", exit_code=2).stderr
     pair = [*same, "--strategies", "bm25,vector", "--json"]
     assert json.loads(cli(*pair).stdout)[0]["candidate"]["strategy"] == "vector"
     assert json.loads(cli(*pair, "--queries", "--all").stdout)["returned"] == 5
@@ -525,10 +532,13 @@ def test_published_experiments_and_discovery(
     assert schema["discriminator"]["propertyName"] == "command"
     recipe = tmp_path / "procedure.json"
     dry_run = ["run", "--procedure", str(recipe), "--dry-run", "--json"]
-    for invalid in ("{}", '{"seed":42}'):
+    for invalid in ("{}", '{"seed":42}', '{"dataset":"scifact"}'):
         recipe.write_text(invalid)
         assert "command" in cli(*dry_run, exit_code=2).stderr
-    for raw, command in [('{"dataset":"scifact"}', "run"), ('{"command":"index"}', "index")]:
+    for raw, command in [
+        ('{"command":"run","dataset":"scifact"}', "run"),
+        ('{"command":"index"}', "index"),
+    ]:
         recipe.write_text(raw)
         assert json.loads(cli(*dry_run).stdout)["command"] == command
     fields = schema["$defs"]["Procedure"]["properties"]
@@ -555,18 +565,19 @@ def test_published_experiments_and_discovery(
     )
     assert not bad.stdout and json.loads(bad.stderr)["error"]["allowed_range"] == [5, 10]
     assert (
-        json.loads(cli("get", "metrics", "@10cfc5a9", "--json").stdout)["runs"][0]["metrics"][
-            "bm25"
-        ]["recall"]
+        json.loads(cli("get", "metrics", study, "--json").stdout)["runs"][0]["metrics"]["bm25"][
+            "recall"
+        ]
         > 0
     )
-    assert (
-        json.loads(cli("replay", "@10cfc5a9", "--dry-run", "--json").stdout)["dataset"] == "scifact"
-    )
-    error = cli("get", "metrics", "@1", "--json", exit_code=1)
+    assert json.loads(cli("replay", study, "--dry-run", "--json").stdout)["dataset"] == "scifact"
+    # More than sixteen published records guarantee a colliding one-digit prefix.
+    refs = [r["ref"] for r in json.loads(cli("history", "--all", "--json").stdout)["items"]]
+    prefix = next(ref[:2] for ref in refs if sum(r.startswith(ref[:2]) for r in refs) > 1)
+    error = cli("get", "metrics", prefix, "--json", exit_code=1)
     assert "Ambiguous" in json.loads(error.stderr)["error"]["message"]
     assert (
-        json.loads(cli("inspect", "@a8417ea1", "--misses", "--json").stdout)["items"][0]["query"]
+        json.loads(cli("inspect", baseline, "--misses", "--json").stdout)["items"][0]["query"]
         == "q5"
     )
 
@@ -692,27 +703,38 @@ def test_resampling_preserves_workspace_corpus(tmp_path: Path) -> None:
     assert "inputs changed" in json.loads(check.stdout)["checks"]["inputs"]["detail"]
     assert "inputs changed" in cli("replay", original, "--query-limit", "1", exit_code=1).stderr
 
-    # Older artifacts have a corpus fingerprint in the report but no manifest.
+    # A report fingerprint alone cannot establish input identity.
     path = Path(sampled["artifact"])
     legacy = json.loads(path.read_bytes())
     del legacy["metadata"]["manifest"]
     copy = path.with_name("legacy.json")
     copy.write_text(json.dumps(legacy))
-    assert "inputs changed" in cli("replay", str(copy), "--seed", "43", exit_code=1).stderr
+    assert "Invalid artifact" in cli("replay", str(copy), "--seed", "43", exit_code=1).stderr
 
 
 def test_inconsistent_report_cannot_pass_regression_check() -> None:
     baseline = EXAMPLES / "results" / "baseline.json"
-    candidate = json.loads(baseline.read_bytes())["result"]["runs"][0]
+    artifact = json.loads(baseline.read_bytes())
+    artifact["id"] = uuid4().hex
+    candidate = artifact["result"]["runs"][0]
     candidate["run"]["id"] = uuid4().hex[:12]
 
     def rejected(reason: str) -> None:
-        Path("candidate.json").write_text(json.dumps(candidate))
-        for command in ("compare", "check"):
+        Path("candidate.json").write_text(json.dumps(artifact))
+        for command in ("compare", "check", "verify", "summarize"):
             result = cli(command, str(baseline), "candidate.json", "--json", exit_code=1)
             assert reason in json.loads(result.stderr)["error"]["message"]
 
-    query = candidate["reports"][0]["queries"][0]
+    report = candidate["reports"][0]
+    samples = [q.pop("latency_ms") for q in report["queries"]]
+    rejected("Invalid artifact")
+    for row, sample in zip(report["queries"], samples, strict=True):
+        row["latency_ms"] = sample
+    query = report["queries"][0]
+    stage = query["stage_ms"]["bm25"]
+    query["stage_ms"]["bm25"] = 10_000
+    rejected("stage bm25")
+    query["stage_ms"]["bm25"] = stage
     # The same winning document with a changed grade leaves all three scores unchanged.
     labels = query["question"]["relevance"]
     query["question"]["relevance"] = {"controllers/faults": 1}
@@ -736,8 +758,10 @@ def test_compare_snippets_uses_each_runs_sections(tmp_path: Path) -> None:
         root = tmp_path / name
         cli("init", str(root))
         (root / "documents/controller.md").write_text(f"# Manual\n\nIntro\n\n{heading}\n\nE104")
-        run = cli("run", str(root), "--chunking", "section", "--json")
+        run = cli("run", str(root), "--name", "manual", "--chunking", "section", "--json")
         refs.append(json.loads(run.stdout)["artifact"])
+    summary = cli("summarize", *refs, "--json", exit_code=1)
+    assert "section boundaries" in json.loads(summary.stderr)["error"]["message"]
     comparison = cli("compare", *refs, "--query", "q1", "--snippets", "--json")
     [row] = json.loads(comparison.stdout)["items"]
     assert row["baseline"]["snippets"]["controller"] == "Manual\nIntro\nAlarm\nE104"

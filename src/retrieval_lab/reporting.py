@@ -5,7 +5,7 @@ from rich.console import Console
 from rich.table import Column, Table
 from rich.text import Text
 
-from retrieval_lab.models import Comparison, QueryResult, Report, RunInfo, RunSummary, Strategy
+from retrieval_lab.models import Comparison, QueryResult, Report, RunInfo, Strategy
 from retrieval_lab.regression import CheckResult
 from retrieval_lab.statistics import Difference
 
@@ -41,9 +41,9 @@ def show_reports(reports: list[Report], run: RunInfo | None) -> None:
             f"{metrics.recall:.4f}",
             f"{metrics.mrr:.4f}",
             f"{metrics.ndcg:.4f}",
-            f"{timing.index_ms:.2f}" if timing else "—",
-            f"{timing.p50_ms:.2f}" if timing else "—",
-            f"{timing.p95_ms:.2f}" if timing else "—",
+            f"{timing.index_ms:.2f}",
+            f"{timing.p50_ms:.2f}",
+            f"{timing.p95_ms:.2f}",
         )
     console.print(table)
     for report in reports:
@@ -66,7 +66,7 @@ def show_reports(reports: list[Report], run: RunInfo | None) -> None:
             console.print(f"Estimated compute · ${run.compute_usd:.6f}")
         if run.embedding_usd is not None:
             console.print(f"Estimated embeddings · ${run.embedding_usd:.6f}")
-    timings = [r.performance for r in reports if r.performance]
+    timings = [r.performance for r in reports]
     embeddings = next((t.embeddings for t in timings if t.embeddings), None)
     reranker = next((t.reranker for t in timings if t.reranker), None)
     if any(r.strategy in {"hybrid", "rerank"} for r in reports):
@@ -77,7 +77,7 @@ def show_reports(reports: list[Report], run: RunInfo | None) -> None:
         if reranker:
             console.print(f"Reranking depth · {config.rerank_count}")
         for report in reports:
-            if report.performance and len(report.performance.stages) > 1:
+            if len(report.performance.stages) > 1:
                 stages = ", ".join(
                     f"{name} {timing.p95_ms:.2f}"
                     for name, timing in report.performance.stages.items()
@@ -126,7 +126,7 @@ def show_query(matches: dict[Strategy, QueryResult]) -> None:
         table.add_section()
     console.print(table)
     for name, result in matches.items():
-        for doc_id, stages in (result.relevant_stages or {}).items():
+        for doc_id, stages in result.relevant_stages.items():
             trace = " → ".join(
                 f"{stage} {rank.rank or rank.status}" for stage, rank in stages.items()
             )
@@ -136,7 +136,7 @@ def show_query(matches: dict[Strategy, QueryResult]) -> None:
         console.print(f"{name.upper()} {result.latency_ms:.2f} ms{breakdown}")
 
 
-def show_history(runs: list[RunInfo | RunSummary]) -> None:
+def show_history(runs: list[RunInfo]) -> None:
     table = Table(
         Column("Run ID", no_wrap=True),
         Column("Name", overflow="fold"),
@@ -181,10 +181,8 @@ def show_differences(
                 f"{getattr(diff.delta, key):+.4f}",
                 f"[{ci.low:+.4f}, {ci.high:+.4f}]",
             )
-        if diff.p95_delta_ms is not None:
-            table.add_row(label, "P95 latency", f"{diff.p95_delta_ms:+.2f} ms", "—")
-        if diff.index_delta_ms is not None:
-            table.add_row(label, "Index time", f"{diff.index_delta_ms:+.2f} ms", "—")
+        table.add_row(label, "P95 latency", f"{diff.p95_delta_ms:+.2f} ms", "—")
+        table.add_row(label, "Index time", f"{diff.index_delta_ms:+.2f} ms", "—")
         table.add_section()
     console.print(table)
     for warning in dict.fromkeys(w for d in differences for w in d.warnings):
@@ -210,7 +208,7 @@ def show_sweep(results: list[Report | Comparison]) -> None:
                 f"{report.metrics.recall:.4f}",
                 f"{report.metrics.mrr:.4f}",
                 f"{report.metrics.ndcg:.4f}",
-                f"{report.performance.p95_ms:.2f}" if report.performance else "—",
+                f"{report.performance.p95_ms:.2f}",
             )
         table.add_section()
     console.print(table)
@@ -253,8 +251,8 @@ def check_rows(result: CheckResult) -> list[list[str]]:
             [
                 check.strategy.upper(),
                 label,
-                f"{check.baseline:.4f}" if check.baseline is not None else "—",
-                f"{check.candidate:.4f}" if check.candidate is not None else "—",
+                f"{check.baseline:.4f}",
+                f"{check.candidate:.4f}",
                 change,
                 f"[{ci.low:+.4f}, {ci.high:+.4f}]" if ci else "—",
                 limit,

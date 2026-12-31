@@ -33,13 +33,13 @@ repetition. Prefix each command in a table with `retrieval-lab`.
 | `schema SUBJECT` | `procedure`, `result`, `artifact`, `manifest`, `provenance`, `document`, `question` |
 
 Use `--json` on these commands for machine-readable output. The bundled
-technical support baseline (`@a8417ea1`) covers four strategies and five
+technical support baseline (`@04681629`) covers four strategies and five
 questions at K = 2. These examples work offline.
 
 ```bash
-retrieval-lab snapshot @a8417ea1
-retrieval-lab compare @a8417ea1 --strategies bm25,vector --gains
-retrieval-lab inspect @a8417ea1 --query q5 --strategy vector --snippets
+retrieval-lab snapshot @04681629
+retrieval-lab compare @04681629 --strategies bm25,vector --gains
+retrieval-lab inspect @04681629 --query q5 --strategy vector --snippets
 ```
 
 The comparison returns one gain. For `q5`, BM25 returned no hits and vector
@@ -72,7 +72,7 @@ retrieval-lab snapshot @27a7d313
 retrieval-lab get procedure '@27a7d313#2'
 ```
 
-- **`@a8417ea1`** identifies one execution by a unique prefix of its ID. Use
+- **`@04681629`** identifies one execution by a unique prefix of its ID. Use
   a longer prefix if the CLI reports an ambiguous match. An artifact path
   such as `experiments/technical-support/results/baseline.json` also works.
 - **`@27a7d313#2`** selects the second configuration in a sweep. Copy the
@@ -107,10 +107,10 @@ and pagination. `--snippets` requires `--query` and access to the original text.
 | `get artifact REF` | The complete original record, even when the reference selects one row |
 
 ```bash
-retrieval-lab inspect @a8417ea1 --strategy bm25 --misses --limit 3
-retrieval-lab inspect @a8417ea1 --strategy rerank --slowest 2
-retrieval-lab get document @a8417ea1 controllers/faults
-retrieval-lab get metrics @a8417ea1 --json | jq '.runs[0].metrics.vector'
+retrieval-lab inspect @04681629 --strategy bm25 --misses --limit 3
+retrieval-lab inspect @04681629 --strategy rerank --slowest 2
+retrieval-lab get document @04681629 controllers/faults
+retrieval-lab get metrics @04681629 --json | jq '.runs[0].metrics.vector'
 ```
 
 A saved ranking contains document IDs. `--snippets` and `get document` read
@@ -164,7 +164,7 @@ reranker pairs.
 
 ### Save or pipe a procedure
 
-A procedure is the JSON input to `run`. This example changes the fusion
+A JSON procedure needs an explicit `command` of `run` or `index`. This example changes the fusion
 constant and validates the edited procedure without running a search.
 
 ```bash
@@ -199,8 +199,7 @@ the same summary as `run`.
 | `ready_to_publish` | Publish the saved results without repeating any searches. |
 
 If the code, inputs or environment changed, restore them or start a new run.
-Restart older partial sweeps that lack a source fingerprint. If the first
-configuration failed before it committed, rerun the original command.
+Restart sweeps that lack a source fingerprint or failed before the first checkpoint.
 
 ## Run a sweep and compare results
 
@@ -273,7 +272,7 @@ retrieval-lab verify "$base" "$repeat_ref" --json
 retrieval-lab summarize "$base" "$repeat_ref"
 ```
 
-`verify` checks the procedure, available input hashes, query order, quality,
+`verify` requires distinct executions and checks the procedure, input hashes, query order, quality,
 top-K membership, rank order, source ranks and scores. The default absolute
 score tolerance is `1e-6`. Use `--score-tolerance 0` for exact scores or
 `--metrics-only` to allow ranking drift while checking normalized inputs,
@@ -281,7 +280,7 @@ configurations and quality. Environment and latency differences are reported
 separately. Inspect `passed` and `examples` when verification fails.
 
 `summarize` reports the median and range of per-trial P95s. It requires
-compatible environments, models and measurements. Repetitions measure
+compatible environments, models, section boundaries for section chunking and validated measurements. Repetitions measure
 timing variation without adding new labeled questions.
 
 ### Change one setting
@@ -416,7 +415,7 @@ The first pipeline uses `$sweep` from [the sweep example](#run-a-sweep-and-compa
 retrieval-lab snapshot "$sweep" --json \
   | jq -r '.runs[] | [.ref, .metrics.bm25.ndcg, .metrics.bm25.p95_ms] | @tsv'
 
-retrieval-lab inspect @a8417ea1 --strategy bm25 --all --json \
+retrieval-lab inspect @04681629 --strategy bm25 --all --json \
   | jq '.items[] | select(.metrics.recall == 0) | {query, tags}'
 ```
 
@@ -464,12 +463,12 @@ four strategies and writes an HTML report even on a measured regression.
 
 ```bash
 candidate=$(retrieval-lab run experiments/technical-support --json | jq -er .ref)
-retrieval-lab check @a8417ea1 "$candidate" --format markdown \
+retrieval-lab check @04681629 "$candidate" --format markdown \
   --html experiments/technical-support/results/check.html
 ```
 
 Both sides need the same strategy set, corpus, questions and cutoff.
-The command checks every strategy independently.
+The command requires distinct run IDs and checks every strategy independently.
 
 - **Quality.** An absolute drop greater than 0.02 in Recall, MRR or NDCG
   fails by default. Set `--max-recall-drop`, `--max-mrr-drop` and

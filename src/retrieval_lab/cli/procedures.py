@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from pydantic import BeforeValidator, Field, JsonValue, TypeAdapter
+from pydantic import Field, TypeAdapter
 
 from retrieval_lab import sdk
 from retrieval_lab.ingestion import default_documents
@@ -34,19 +34,10 @@ EmbeddingUsdOption = Annotated[
 ]
 
 
-def _default_run(data: JsonValue) -> JsonValue:
-    # Older retrieval recipes specified a dataset without an explicit command.
-    if isinstance(data, dict) and "dataset" in data and "command" not in data:
-        return {**data, "command": "run"}
-    return data
-
-
-# The discriminator requires an explicit index command even though the SDK constructor
-# supplies it implicitly. Reflect this constraint in the CLI's procedure schema too.
+# The CLI uses an explicit discriminator even though SDK constructors provide defaults.
+_RunInput = Annotated[sdk.Procedure, Field(json_schema_extra={"required": ["command", "dataset"]})]
 _IndexInput = Annotated[sdk.IndexProcedure, Field(json_schema_extra={"required": ["command"]})]
-_ProcedureInput = Annotated[
-    sdk.Procedure | _IndexInput, Field(discriminator="command"), BeforeValidator(_default_run)
-]
+_ProcedureInput = Annotated[_RunInput | _IndexInput, Field(discriminator="command")]
 PROCEDURE_INPUT = TypeAdapter(_ProcedureInput)
 
 

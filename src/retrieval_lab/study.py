@@ -165,8 +165,6 @@ def contrasts(study: str, rows: list[Report]) -> list[tuple[Report, Report]]:
 
 def timing(study: str, trial: int, report: Report, run: RunInfo) -> Row:
     perf = report.performance
-    if not perf:
-        raise ValueError("Missing latency measurements")
     return {
         "study": study,
         "setting": label(study, report),
@@ -261,7 +259,7 @@ def load_round(
                 "dataset": run.dataset if run else None,
                 "query_limit": run.query_limit if run else None,
                 "sampling_seed": run.sampling_seed if run else None,
-                "git_dirty": run.environment.git_dirty if run and run.environment else None,
+                "git_dirty": run.environment.git_dirty if run else None,
             }
         )
     return combined
@@ -302,9 +300,8 @@ class StudyAnalysis:
             if current != self.environment:
                 raise ValueError(f"Environment changed in {study}")
             for report in reports(result):
-                if report.performance:
-                    self._record_model(study, report.performance.embeddings)
-                    self._record_model(study, report.performance.reranker)
+                self._record_model(study, report.performance.embeddings)
+                self._record_model(study, report.performance.reranker)
                 rows.append(report)
                 self.times.append(timing(study, trial, report, run))
         first = rows[0]
