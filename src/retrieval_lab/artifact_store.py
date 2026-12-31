@@ -7,15 +7,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from retrieval_lab.artifacts import (
+    ARTIFACT,
+    HISTORY,
     AnyArtifact,
     ExecutionId,
+    HistoryArtifact,
     IndexArtifact,
     Procedure,
     load_artifact,
-    parse_artifact,
+    parse_record,
     procedure_id,
     reports,
     retrieval_results,
@@ -62,13 +65,15 @@ def has_artifact_header(data: bytes, prefix: str = "") -> bool:
         return False
 
 
-def entries(directory: Path | None = None, prefix: str = "") -> Iterator[tuple[Path, AnyArtifact]]:
+def _entries[T: AnyArtifact | HistoryArtifact](
+    adapter: TypeAdapter[T], directory: Path | None, prefix: str = ""
+) -> Iterator[tuple[Path, T]]:
     for experiment in experiments(directory):
         for path in sorted((experiment / "results").glob("*.json")):
             if re.fullmatch("[0-9a-f]{32}", path.stem):
                 if not path.stem.startswith(prefix):
                     continue
-                artifact = load_artifact(path)
+                artifact = parse_record(path.read_bytes(), adapter)
                 if artifact.id != path.stem:
                     raise ArtifactError(f"Artifact ID does not match {path}")
             else:
@@ -76,9 +81,17 @@ def entries(directory: Path | None = None, prefix: str = "") -> Iterator[tuple[P
                 data = path.read_bytes()
                 if not has_artifact_header(data, prefix):
                     continue
-                artifact = parse_artifact(data)
+                artifact = parse_record(data, adapter)
             if artifact.id.startswith(prefix):
                 yield path, artifact
+
+
+def entries(directory: Path | None = None, prefix: str = "") -> Iterator[tuple[Path, AnyArtifact]]:
+    return _entries(ARTIFACT, directory, prefix)
+
+
+def history(directory: Path | None = None) -> Iterator[tuple[Path, HistoryArtifact]]:
+    return _entries(HISTORY, directory)
 
 
 def _artifact(reference: str, directory: Path | None = None) -> tuple[Path, AnyArtifact]:

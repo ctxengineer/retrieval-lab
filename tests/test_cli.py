@@ -310,6 +310,11 @@ def test_sweep_and_paired_comparison(tmp_path: Path) -> None:
     assert len({r["dataset_sha256"] for r in results}) == 1
     history = json.loads(cli("history", "--workspace", "--format", "json").stdout)["items"]
     assert [r["id"] for r in history] == [r["run"]["id"] for r in reversed(results)]
+    assert cli("history", "--workspace", "--count").stdout.strip() == "6"
+    page = json.loads(
+        cli("history", "--workspace", "--offset", "1", "--limit", "2", "--json").stdout
+    )
+    assert page["total"] == 6 and page["items"] == history[1:3] and page["has_more"]
     assert history[0]["compute_usd"] == pytest.approx(history[0]["elapsed_s"] / 1000)
     assert history[0]["embedding_tokens"] == 0
     delta = json.loads(cli("compare", "split-001", history[0]["id"], "--format", "json").stdout)
@@ -481,6 +486,8 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     source.with_name("manifest.json").write_text(
         json.dumps({"procedure_id": published["procedure_id"], "nested": {"id": published["id"]}})
     )
+    filtered = cli("history", "--procedure", first["procedure_id"], "--json")
+    assert {item["ref"] for item in json.loads(filtered.stdout)["items"]} == {ref, repeat["ref"]}
     cli(
         "report", ref, "--format", "json", "-o", str(source.with_name("baseline.json")), exit_code=2
     )

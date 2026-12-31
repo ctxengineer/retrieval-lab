@@ -36,6 +36,23 @@ class Page[T]:
         return f"{self.offset + 1}-{end} of {self.total}{suffix}"
 
 
+def page_size(
+    total: int,
+    limit: int | None,
+    offset: int,
+    all_rows: bool,
+    count: bool,
+    *,
+    default: int,
+) -> int:
+    if (all_rows or count) and (limit is not None or offset or (all_rows and count)):
+        raise typer.BadParameter("Use --count or --all alone, or choose --limit and --offset")
+    if count:
+        typer.echo(total)
+        raise typer.Exit()
+    return total if all_rows else limit or default
+
+
 def paginate[T](
     items: list[T],
     limit: int | None,
@@ -45,10 +62,5 @@ def paginate[T](
     *,
     default: int = 10,
 ) -> Page[T]:
-    if (all_rows or count) and (limit is not None or offset or (all_rows and count)):
-        raise typer.BadParameter("Use --count or --all alone, or choose --limit and --offset")
-    size = len(items) if all_rows else limit or default
-    if count:
-        typer.echo(len(items))
-        raise typer.Exit()
+    size = page_size(len(items), limit, offset, all_rows, count, default=default)
     return Page(items[offset : offset + size], len(items), offset, size)

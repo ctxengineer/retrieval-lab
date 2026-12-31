@@ -13,7 +13,7 @@ from retrieval_lab.experiments import Procedure
 from retrieval_lab.exports import Result as Run
 from retrieval_lab.indexing import IndexProcedure, IndexResult
 from retrieval_lab.manifest import DatasetManifest
-from retrieval_lab.models import Comparison, Environment, Report
+from retrieval_lab.models import Comparison, Environment, Report, RunSummary
 
 ExecutionId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 
@@ -74,13 +74,19 @@ class Execution[Spec: BaseModel, Data: BaseModel](Record):
         return f"@{self.id[:8]}"
 
 
-class Artifact(Execution[Procedure, Result]):
+class RetrievalExecution[Data: BaseModel](Execution[Procedure, Data]):
     parent_configuration: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
-    def verify_runs(self) -> Self:
+    def verify_parent(self) -> Self:
         if self.parent_configuration and not self.parent_id:
             raise ValueError("A parent configuration requires a parent ID")
+        return self
+
+
+class Artifact(RetrievalExecution[Result]):
+    @model_validator(mode="after")
+    def verify_runs(self) -> Self:
         configs = self.procedure.configurations()
         for config, run in zip(configs, self.result.runs, strict=True):
             rows = reports(run)
@@ -129,13 +135,27 @@ class IndexArtifact(Execution[IndexProcedure, IndexResult]):
 type AnyArtifact = Artifact | IndexArtifact
 
 
+class _RunHeader(BaseModel):
+    # Pydantic skips the rankings, labels and per-query measurements during JSON decoding.
+    run: RunSummary
+
+
+class _RunHeaders(Record):
+    runs: list[_RunHeader] = Field(min_length=1)
+
+
+type HistoryArtifact = RetrievalExecution[_RunHeaders] | IndexArtifact
+ARTIFACT = TypeAdapter(AnyArtifact)
+HISTORY = TypeAdapter(HistoryArtifact)
+
+
 def load_artifact(path: Path) -> AnyArtifact:
-    return parse_artifact(path.read_bytes())
+    return parse_record(path.read_bytes(), ARTIFACT)
 
 
-def parse_artifact(data: bytes) -> AnyArtifact:
+def parse_record[T](data: bytes, adapter: TypeAdapter[T]) -> T:
     try:
-        return TypeAdapter(AnyArtifact).validate_json(data)
+        return adapter.validate_json(data)
     except ValidationError as exc:
         raise ArtifactError(f"Invalid artifact: {exc.errors()[0]['msg']}") from exc
 

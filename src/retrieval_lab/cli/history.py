@@ -10,7 +10,7 @@ from retrieval_lab.cli.common import FormatOption, OutputFormat
 from retrieval_lab.command import emit
 from retrieval_lab.iteration import diff_procedures
 from retrieval_lab.observations import scoped_summary, summary
-from retrieval_lab.pagination import AllRows, Count, Limit, Offset, paginate
+from retrieval_lab.pagination import AllRows, Count, Limit, Offset, Page, page_size, paginate
 
 
 def history(
@@ -36,10 +36,11 @@ def history(
                 summary(path, a),
                 created_at=a.metadata.created_at.isoformat() if a.metadata.created_at else "",
             )
-            for path, a in artifact_store.entries(experiment)
+            for path, a in artifact_store.history(experiment)
             if a.procedure_id.startswith(procedure)
         ]
-        items.sort(key=lambda item: str(item["created_at"]), reverse=True)
+        if not count:
+            items.sort(key=lambda item: str(item["created_at"]), reverse=True)
         page = paginate(items, limit, offset, all_rows, count, default=20)
         if json or output_format == OutputFormat.json:
             emit(page.payload(), True)
@@ -53,8 +54,10 @@ def history(
             "Workspace history cannot be filtered by artifact directory or procedure"
         )
     with storage.workspace() as connection:
-        runs = storage.history(connection)
-    workspace_page = paginate(runs, limit, offset, all_rows, count, default=20)
+        total = storage.history_count(connection)
+        size = page_size(total, limit, offset, all_rows, count, default=20)
+        runs = storage.history(connection, size, offset)
+    workspace_page = Page(runs, total, offset, size)
     if json or output_format == OutputFormat.json:
         emit(
             workspace_page.payload()

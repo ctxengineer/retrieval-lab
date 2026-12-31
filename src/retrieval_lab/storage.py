@@ -17,6 +17,7 @@ from sqlalchemy import (
     Table,
     Text,
     create_engine,
+    func,
     make_url,
     select,
     text,
@@ -172,8 +173,16 @@ def save_report(connection: Connection, report: Report | Comparison) -> None:
     connection.execute(reports.insert().values(id=key, payload=report.model_dump(mode="json")))
 
 
-def history(connection: Connection, limit: int | None = None) -> list[RunInfo | RunSummary]:
-    rows = connection.scalars(select(runs.c.summary).order_by(runs.c.report_id.desc()).limit(limit))
+def history_count(connection: Connection) -> int:
+    return connection.scalar(select(func.count()).select_from(runs)) or 0
+
+
+def history(
+    connection: Connection, limit: int | None = None, offset: int = 0
+) -> list[RunInfo | RunSummary]:
+    rows = connection.scalars(
+        select(runs.c.summary).order_by(runs.c.report_id.desc()).offset(offset).limit(limit)
+    )
     adapter = TypeAdapter(RunInfo | RunSummary)
     return [adapter.validate_python(row) for row in rows]
 

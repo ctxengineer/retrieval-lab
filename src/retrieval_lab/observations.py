@@ -6,7 +6,7 @@ from rich.console import Console
 from rich.table import Table
 
 from retrieval_lab.artifact_store import Selection
-from retrieval_lab.artifacts import AnyArtifact, Artifact, IndexArtifact, reports
+from retrieval_lab.artifacts import AnyArtifact, Artifact, HistoryArtifact, IndexArtifact, reports
 from retrieval_lab.exports import Result
 from retrieval_lab.inspection import SnippetSource, snippets
 from retrieval_lab.models import QueryResult
@@ -34,7 +34,7 @@ def measurements(run: Result, view: str) -> dict[str, object]:
     }
 
 
-def summary(path: Path, artifact: AnyArtifact) -> dict[str, object]:
+def summary(path: Path, artifact: AnyArtifact | HistoryArtifact) -> dict[str, object]:
     result: dict[str, object] = {
         "ref": artifact.ref,
         "id": artifact.id,
@@ -47,7 +47,7 @@ def summary(path: Path, artifact: AnyArtifact) -> dict[str, object]:
     if artifact.parent_id:
         result["parent_ref"] = f"@{artifact.parent_id[:8]}" + (
             f"#{artifact.parent_configuration}"
-            if isinstance(artifact, Artifact) and artifact.parent_configuration
+            if not isinstance(artifact, IndexArtifact) and artifact.parent_configuration
             else ""
         )
     if isinstance(artifact, IndexArtifact):
