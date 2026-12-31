@@ -142,8 +142,8 @@ before choosing a depth.
 I use `verify` to check whether a replay reproduced the original rankings
 and `check` to decide whether a change introduced a regression.
 
-A Stack Overflow replay reused cached embeddings and finished in 79
-seconds instead of 145. Rankings and scores matched across **all 1,536
+A Stack Overflow replay reused cached embeddings and finished in 82
+seconds instead of 148. Rankings and scores matched across **all 1,536
 query and strategy pairs**. I report timing differences separately.
 
 For pull requests, I use five questions about equipment manuals. Losing

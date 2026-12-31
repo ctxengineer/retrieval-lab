@@ -6,10 +6,10 @@ Vector search found a known duplicate for **243 of 384 questions** and put it fi
 
 | Strategy | Questions with a hit in the top 5 | Recall@5 | MRR@5 | NDCG@5 | P95 latency |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Vector** | **243** | **62.8%** | **0.486** | **0.518** | 59.2 ms |
-| Hybrid + reranker | 200 | 51.3% | 0.363 | 0.397 | 94.5 ms |
-| Hybrid | 186 | 47.4% | 0.327 | 0.360 | 62.7 ms |
-| BM25 | 112 | 28.5% | 0.203 | 0.219 | **2.7 ms** |
+| **Vector** | **243** | **62.8%** | **0.486** | **0.518** | 60.6 ms |
+| Hybrid + reranker | 200 | 51.3% | 0.363 | 0.397 | 99.1 ms |
+| Hybrid | 186 | 47.4% | 0.327 | 0.360 | 62.6 ms |
+| BM25 | 112 | 28.5% | 0.203 | 0.219 | **2.6 ms** |
 
 **Recommendation.** Use vector search to suggest related questions if the application can afford roughly 60 ms of local search time at P95. BM25 is the fastest option, but it missed 138 questions that vector search found. Keep a human in the loop for duplicate decisions. All four strategies missed every known target on 124 questions.
 
@@ -90,23 +90,23 @@ Hybrid combines the top 50 BM25 and vector results using reciprocal rank fusion 
 
 ## Reproducibility and limits
 
-The [CSV](results/metrics.csv) contains two executions of this procedure. The table above uses the first, `@1a15e031`. It encoded 56,020 unique inputs in a run lasting 145 seconds. The replay, `@6adac194`, reused the embeddings and took 79 seconds. Both produced identical rankings, scores and metrics for all 1,536 query and strategy pairs on the same machine. These references identify the published measurements. Your own runs get new IDs.
+The [CSV](results/metrics.csv) contains two executions of this procedure. The table above uses the first, `@891aef7a`. It encoded 56,020 unique inputs in a run lasting 148 seconds. The replay, `@d62ba389`, reused the embeddings and took 82 seconds. Both produced identical rankings, scores and metrics for all 1,536 query and strategy pairs on the same machine. These references identify the published measurements. Your own runs get new IDs.
 
 - **Scope.** The sample covers surviving posts with a known duplicate. The links were recorded in 2013–2024. Other questions may also answer the query. The benchmark cannot estimate false alarms on new questions or whether an answer satisfied the user.
 - **Uncertainty.** The interval reflects variation across these queries. It does not capture missing labels, topic clustering or changes in programming practice since 2009.
-- **Latency.** P95 measures individual searches after warm-up on an Apple M1 Pro CPU. It excludes indexing, model loading and network overhead. The replay measured 60.3 ms for vector search. Hardware, concurrent traffic and model versions can change timings and close rankings.
+- **Latency.** P95 measures individual searches after warm-up on an Apple M1 Pro CPU. It excludes indexing, model loading and network overhead. The replay measured 60.8 ms for vector search. Hardware, concurrent traffic and model versions can change timings and close rankings.
 
 <details>
 <summary>Environment and prepared input checksums</summary>
 
-The published runs used a locally modified build of Retrieval Lab 0.1.0, Python 3.13.18, PostgreSQL 17.12 and pgvector 1.0.0. The models were [multi-qa-MiniLM-L6-cos-v1](https://huggingface.co/sentence-transformers/multi-qa-MiniLM-L6-cos-v1/tree/b207367332321f8e44f96e224ef15bc607f4dbf0) and [ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2/tree/233902d25c440f23af6f7d6e94d2946bac0bee0a).
+The published runs used Retrieval Lab 0.1.0 at commit `b839fb9`, Python 3.13.18, PostgreSQL 17.12 and pgvector 1.0.0. The models were [multi-qa-MiniLM-L6-cos-v1](https://huggingface.co/sentence-transformers/multi-qa-MiniLM-L6-cos-v1/tree/b207367332321f8e44f96e224ef15bc607f4dbf0) and [ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2/tree/233902d25c440f23af6f7d6e94d2946bac0bee0a).
 
 | Prepared file | SHA-256 printed by the preparation script |
 | --- | --- |
 | `documents.jsonl` | `7e2387d03f155dbc8aacba3b2eee36638c3336bf1222b94cd97e14895e767c91` |
 | `questions.jsonl` | `28c7b247d8e66fb574c46333a165e56ef814cbf806e6bfac1adbd00690d8da7e` |
 
-The CSV records normalized content fingerprints. Use `retrieval-lab get manifest "$ref"` to see those alongside the raw file checksums.
+The CSV records the source revision and fingerprints for the Python code, documents and queries. Use `retrieval-lab get manifest "$ref"` to see those alongside the raw file checksums.
 
 </details>
 
