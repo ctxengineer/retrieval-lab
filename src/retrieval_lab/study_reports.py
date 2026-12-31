@@ -4,17 +4,20 @@ import csv
 import json
 from collections.abc import Mapping
 from importlib.resources import files
+from io import StringIO
 from pathlib import Path
 
 from retrieval_lab import sdk
+from retrieval_lab.artifact_store import write_export
 from retrieval_lab.study import EXPERIMENTS, ROOT, THREADS, Row, StudyAnalysis
 
 
 def write_csv(path: Path, rows: list[Row]) -> None:
-    with path.open("w", encoding="utf-8", newline="") as fp:
-        writer = csv.DictWriter(fp, fieldnames=list(rows[0]), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
+    buffer = StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=list(rows[0]), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    write_export(path, buffer.getvalue())
 
 
 def write_analysis(directory: Path, analysis: StudyAnalysis) -> None:
@@ -31,7 +34,7 @@ def write_analysis(directory: Path, analysis: StudyAnalysis) -> None:
         "models": analysis.models,
         "inputs": analysis.provenance,
     }
-    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    write_export(output / "manifest.json", json.dumps(manifest, indent=2) + "\n")
     render(
         directory / "index.html",
         {
@@ -51,7 +54,7 @@ def render(path: Path, data: Mapping[str, _OverviewValue]) -> None:
     template = (
         files("retrieval_lab").joinpath("templates", "overview.html").read_text(encoding="utf-8")
     )
-    path.write_text(template.replace("{{STUDY}}", payload), encoding="utf-8", newline="\n")
+    write_export(path, template.replace("{{STUDY}}", payload))
 
 
 SUPPLEMENTS = ("slices", "cases", "depths", "context")

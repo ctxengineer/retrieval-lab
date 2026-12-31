@@ -207,7 +207,7 @@ def check(
     right, after = single_run(candidate, experiment)
     result = sdk.check(before, after, limits)
     if html:
-        html.write_text(check_html(before, after, result, refs=[left, right]), encoding="utf-8")
+        artifact_store.write_export(html, check_html(before, after, result, refs=[left, right]))
     if json or output_format == "json":
         emit(dict(result.model_dump(mode="json"), baseline_ref=left, candidate_ref=right), True)
     elif output_format == "markdown":

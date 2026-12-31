@@ -71,12 +71,10 @@ def check_output(output_format: str, output: Path | None, *sources: Path | None)
         return
     if output_format == "terminal":
         raise typer.BadParameter("Choose --format html, markdown, csv or json with --output.")
-    if (
-        output.exists()
-        and output.resolve().suffix == ".json"
-        and artifact_store.has_artifact_header(output.read_bytes())
-    ):
-        raise typer.BadParameter("Cannot overwrite an experiment artifact")
+    try:
+        artifact_store.check_export_path(output)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
     if output.exists() and any(p and p.is_file() and output.samefile(p) for p in sources):
         raise typer.BadParameter("Use a different output path to preserve the input file.")
 
@@ -96,7 +94,7 @@ def display_runs(
         ]
         content = sdk.export(results, output_format, title=title, refs=refs)
         if output:
-            output.write_text(content, encoding="utf-8", newline="")
+            artifact_store.write_export(output, content)
             typer.echo(f"Saved {output}")
         else:
             typer.echo(content, nl=not content.endswith("\n"))

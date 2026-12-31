@@ -5,7 +5,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
@@ -65,8 +65,19 @@ def _header(data: bytes) -> _Header | None:
         return None
 
 
-def has_artifact_header(data: bytes) -> bool:
-    return _header(data) is not None
+def check_export_path(path: Path) -> None:
+    # Study archives can be hard links. The filename alone cannot identify a run.
+    if path.is_file() and _header(path.read_bytes()):
+        raise ArtifactError("Cannot overwrite an experiment artifact")
+
+
+def write_export(path: Path, content: str) -> None:
+    """Replace a completed export without truncating any other links to the file."""
+    with TemporaryDirectory(dir=path.parent) as directory:
+        staged = Path(directory) / "export"
+        staged.write_text(content, encoding="utf-8", newline="")
+        check_export_path(path)
+        staged.replace(path)
 
 
 def _entries[T: AnyArtifact | HistoryArtifact](

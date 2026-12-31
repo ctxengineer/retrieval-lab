@@ -9,8 +9,9 @@ from pathlib import Path
 
 import typer
 
-from retrieval_lab import diagnostics, evidence, sdk
+from retrieval_lab import artifact_store, diagnostics, evidence, sdk
 from retrieval_lab.artifacts import reports
+from retrieval_lab.cli.reports import check_output
 from retrieval_lab.models import Report
 from retrieval_lab.regression import DEFAULT_THRESHOLDS
 from retrieval_lab.study import (
@@ -28,7 +29,8 @@ from retrieval_lab.study import (
     load_round,
     read_trial,
 )
-from retrieval_lab.study_reports import demo, write_analysis
+from retrieval_lab.study_reports import demo as render_demo
+from retrieval_lab.study_reports import write_analysis
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -133,14 +135,20 @@ def analyze(directory: Path) -> None:
             rounds.append(analysis.record(study, trial, loaded))
             if trial == 1:
                 title = TITLES[study] + (" · Trial 1" if study in TESTS else " · SciFact training")
-                (directory / f"{study}.html").write_text(
-                    sdk.export(loaded, title=title), encoding="utf-8"
+                artifact_store.write_export(
+                    directory / f"{study}.html", sdk.export(loaded, title=title)
                 )
         analysis.summarize(study, rounds)
     write_analysis(directory, analysis)
     typer.echo(f"Saved {directory / 'index.html'} and {directory / 'results'}")
 
 
-app.command()(demo)
+@app.command()
+def demo(output: Path) -> None:
+    """Build the offline HTML demo from the published study and support example."""
+    check_output("html", output)
+    render_demo(output)
+
+
 app.command("diagnose")(diagnostics.diagnose)
 app.command("evidence")(evidence.evaluate)

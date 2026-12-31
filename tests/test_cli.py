@@ -243,6 +243,20 @@ def test_offline_report_exports(tmp_path: Path) -> None:
         assert float(row["recall"]) == strategy["metrics"]["recall"]
     cli(*report, "--format", "html", "-o", "run.json", exit_code=2)
 
+    # A study archive can point to the same inode as its immutable run.
+    saved = tmp_path / "saved.json"
+    original = baseline.read_bytes()
+    saved.write_bytes(original)
+    alias = tmp_path / "trial.html"
+    alias.hardlink_to(saved)
+    for args in (
+        ("study", "demo", str(alias)),
+        (*report, "--format", "csv", "-o", str(alias)),
+        ("check", str(source), str(saved), "--html", str(alias)),
+    ):
+        assert "Cannot overwrite" in cli(*args, exit_code=2).stderr
+    assert saved.read_bytes() == original and saved.samefile(alias)
+
 
 @pytest.mark.usefixtures("postgres_workspace")
 def test_new_experiment() -> None:
