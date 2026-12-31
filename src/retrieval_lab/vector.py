@@ -1,6 +1,7 @@
 """Exact cosine search over a per-run chunk map and a persistent embedding cache."""
 
 import hashlib
+from dataclasses import dataclass
 from itertools import batched
 from time import perf_counter
 from typing import Protocol
@@ -33,7 +34,7 @@ _chunks = Table(
     Column("chunk_index", Integer, nullable=False),
     Column("key", Text, nullable=False),
     prefixes=["TEMPORARY"],
-    postgresql_on_commit="DROP",
+    postgresql_on_commit="PRESERVE ROWS",
 )
 
 
@@ -59,23 +60,14 @@ class _TextEncoder(Protocol):
     ) -> NDArray[float32]: ...
 
 
-class VectorRetriever:
+class Encoder:
     _model: _TextEncoder
     _tokenizer: _Tokenizer
 
-    def __init__(self, connection: Connection) -> None:
-        try:
-            connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public"))
-        except DBAPIError as exc:
-            raise StorageError(
-                "Cannot enable pgvector. Use the Compose database or have an administrator "
-                "install the vector extension in PostgreSQL."
-            ) from exc
-
+    def __init__(self) -> None:
         start = perf_counter()
         from sentence_transformers import SentenceTransformer
 
-        self._connection = connection
         try:
             model = SentenceTransformer(ENCODER, revision=ENCODER_REVISION, device="cpu")
             self._model = model
@@ -94,25 +86,38 @@ class VectorRetriever:
             total += sum(encoding["length"])
         return total
 
-    def index(self, chunks: list[Chunk], progress: Progress = silent) -> EmbeddingStats:
-        conn = self._connection
-        conn.execute(CreateTable(_embeddings, if_not_exists=True))
-        conn.execute(CreateTable(_chunks))
-        self._single_chunk = len({c.document_id for c in chunks}) == len(chunks)
+    def index(
+        self, conn: Connection, chunks: list[Chunk], progress: Progress = silent
+    ) -> "VectorRetriever":
+        if not chunks:
+            raise ValueError("Cannot index an empty collection")
         texts: dict[str, str] = {}
         rows: list[dict[str, str | int]] = []
         for chunk in chunks:
             key = _key(chunk.text)
             texts[key] = chunk.text
             rows.append({"document_id": chunk.document_id, "chunk_index": chunk.index, "key": key})
-        conn.execute(_chunks.insert(), rows)
-        missing = conn.scalars(
-            select(_chunks.c.key)
-            .outerjoin(_embeddings, _chunks.c.key == _embeddings.c.key)
-            .where(_embeddings.c.key.is_(None))
-            .distinct()
-            .order_by(_chunks.c.key)
-        ).all()
+        with conn.begin():
+            try:
+                conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public"))
+            except DBAPIError as exc:
+                raise StorageError(
+                    "Cannot enable pgvector. Use the Compose database or have an administrator "
+                    "install the vector extension in PostgreSQL."
+                ) from exc
+
+            conn.execute(CreateTable(_embeddings, if_not_exists=True))
+            conn.execute(CreateTable(_chunks))
+            conn.execute(_chunks.insert(), rows)
+            missing = conn.scalars(
+                select(_chunks.c.key)
+                .outerjoin(_embeddings, _chunks.c.key == _embeddings.c.key)
+                .where(_embeddings.c.key.is_(None))
+                .distinct()
+                .order_by(_chunks.c.key)
+            ).all()
+            conn.execute(text("ANALYZE lab_search_chunks"))
+
         index_tokens = 0
         progress("embedding uncached chunks", 0, len(missing))
         for n, keys in enumerate(batched(missing, 256, strict=False), 1):
@@ -123,14 +128,15 @@ class VectorRetriever:
                 normalize_embeddings=True,
                 show_progress_bar=False,
             )
-            conn.execute(
-                insert(_embeddings).on_conflict_do_nothing(),
-                [{"key": key, "embedding": v} for key, v in zip(keys, vectors, strict=True)],
-            )
+            # Commit each cache batch before starting the next CPU-bound inference.
+            with conn.begin():
+                conn.execute(
+                    insert(_embeddings).on_conflict_do_nothing(),
+                    [{"key": key, "embedding": v} for key, v in zip(keys, vectors, strict=True)],
+                )
 
             progress("embedding uncached chunks", min(n * 256, len(missing)), len(missing))
-        conn.execute(text("ANALYZE lab_search_chunks"))
-        return EmbeddingStats(
+        stats = EmbeddingStats(
             model=ENCODER,
             revision=ENCODER_REVISION,
             device="cpu",
@@ -140,7 +146,25 @@ class VectorRetriever:
             index_tokens=index_tokens,
         )
 
+        # Each SELECT is independent. Never keep a read transaction open between queries.
+        return VectorRetriever(
+            conn.execution_options(isolation_level="AUTOCOMMIT"),
+            self._model,
+            len({chunk.document_id for chunk in chunks}) == len(chunks),
+            stats,
+        )
+
+
+@dataclass(frozen=True)
+class VectorRetriever:
+    _connection: Connection
+    _model: _TextEncoder
+    _single_chunk: bool
+    stats: EmbeddingStats
+
     def search(self, query: str, *, top_k: int) -> list[SearchResult]:
+        if top_k < 1:
+            raise ValueError("top_k must be positive")
         vector = self._model.encode(query, normalize_embeddings=True, show_progress_bar=False)
         distance = _embeddings.c.embedding.cosine_distance(vector)
         # With one chunk per document, ordering the exact distances already deduplicates.

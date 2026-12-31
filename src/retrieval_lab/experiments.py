@@ -253,45 +253,40 @@ def run_prepared(
     results: list[Report | Comparison] = []
     for number, config in enumerate(configs, 1):
         progress("configuration", number, len(configs))
-        # Separate transactions free the temporary chunk map and preserve completed runs.
+        started = datetime.now(UTC)
+        start, cpu = perf_counter(), process_time()
+        result = benchmark(documents, questions, config, experiment.strategies, progress)
+        elapsed, cpu_s = perf_counter() - start, process_time() - cpu
+        reports = result.reports if isinstance(result, Comparison) else [result]
+        embeddings = [
+            r.performance.embeddings for r in reports if r.performance and r.performance.embeddings
+        ]
+        # Source indexes are shared, query embeddings are computed per pipeline.
+        tokens = sum(e.query_tokens for e in embeddings)
+        if embeddings:
+            tokens += embeddings[0].index_tokens
+        result.run = RunInfo(
+            id=uuid4().hex[:12],
+            name=f"{experiment.name}-{number:03d}" if experiment.sweep else experiment.name,
+            created_at=started,
+            environment=environment,
+            dataset=Path(experiment.dataset).name,
+            query_limit=experiment.query_limit,
+            sampling_seed=experiment.seed if experiment.query_limit is not None else None,
+            strategies=experiment.strategies,
+            config=config,
+            elapsed_s=elapsed,
+            cpu_s=cpu_s,
+            process_peak_rss_mib=_peak_rss_mib(),
+            embedding_tokens=tokens,
+            compute_usd=elapsed * config.hourly_usd / 3600
+            if config.hourly_usd is not None
+            else None,
+            embedding_usd=tokens * config.embedding_usd_per_million / 1e6
+            if config.embedding_usd_per_million is not None
+            else None,
+        )
         with storage.workspace() as connection:
-            started = datetime.now(UTC)
-            start, cpu = perf_counter(), process_time()
-            result = benchmark(
-                connection, documents, questions, config, experiment.strategies, progress
-            )
-            elapsed, cpu_s = perf_counter() - start, process_time() - cpu
-            reports = result.reports if isinstance(result, Comparison) else [result]
-            embeddings = [
-                r.performance.embeddings
-                for r in reports
-                if r.performance and r.performance.embeddings
-            ]
-            # Source indexes are shared, query embeddings are computed per pipeline.
-            tokens = sum(e.query_tokens for e in embeddings)
-            if embeddings:
-                tokens += embeddings[0].index_tokens
-            result.run = RunInfo(
-                id=uuid4().hex[:12],
-                name=f"{experiment.name}-{number:03d}" if experiment.sweep else experiment.name,
-                created_at=started,
-                environment=environment,
-                dataset=Path(experiment.dataset).name,
-                query_limit=experiment.query_limit,
-                sampling_seed=experiment.seed if experiment.query_limit is not None else None,
-                strategies=experiment.strategies,
-                config=config,
-                elapsed_s=elapsed,
-                cpu_s=cpu_s,
-                process_peak_rss_mib=_peak_rss_mib(),
-                embedding_tokens=tokens,
-                compute_usd=elapsed * config.hourly_usd / 3600
-                if config.hourly_usd is not None
-                else None,
-                embedding_usd=tokens * config.embedding_usd_per_million / 1e6
-                if config.embedding_usd_per_million is not None
-                else None,
-            )
             storage.save_report(connection, result)
         results.append(result)
     return results

@@ -104,16 +104,23 @@ def database_url(variable: str = "RETRIEVAL_LAB_DATABASE_URL") -> URL:
 
 
 @contextmanager
-def workspace() -> Generator[Connection]:
+def session() -> Generator[Connection]:
+    """Own a physical session so temporary tables cannot leak into another run."""
     engine = create_engine(database_url(), hide_parameters=True)
     try:
-        with retries.connect(engine.connect) as connection, connection.begin():
-            for table in metadata.sorted_tables:
-                connection.execute(CreateTable(table, if_not_exists=True))
-            _register_legacy_report(connection)
+        with retries.connect(engine.connect) as connection:
             yield connection
     finally:
         engine.dispose()
+
+
+@contextmanager
+def workspace() -> Generator[Connection]:
+    with session() as connection, connection.begin():
+        for table in metadata.sorted_tables:
+            connection.execute(CreateTable(table, if_not_exists=True))
+        _register_legacy_report(connection)
+        yield connection
 
 
 def _archive_current(connection: Connection) -> None:

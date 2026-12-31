@@ -9,14 +9,13 @@ from statistics import fmean, median
 from time import perf_counter
 
 from pydantic import BaseModel
-from sqlalchemy import Connection
 
 from retrieval_lab.chunking import chunk_document
+from retrieval_lab.factory import PipelineFactory, prepare_pipelines
 from retrieval_lab.models import (
     BenchmarkConfig,
     Comparison,
     Document,
-    EmbeddingStats,
     Latency,
     Metrics,
     Performance,
@@ -27,8 +26,6 @@ from retrieval_lab.models import (
 )
 from retrieval_lab.pipeline import Pipeline
 from retrieval_lab.progress import Progress, silent
-from retrieval_lab.rerank import CrossEncoderReranker
-from retrieval_lab.retrieval import BM25Retriever, Retriever
 from retrieval_lab.statistics import confidence_intervals
 
 
@@ -99,12 +96,13 @@ def _latency(samples: list[float]) -> Latency:
 
 
 def benchmark(
-    connection: Connection,
     documents: list[Document],
     questions: list[Question],
     config: BenchmarkConfig,
     strategies: list[Strategy],
     progress: Progress = silent,
+    *,
+    factory: PipelineFactory = prepare_pipelines,
 ) -> Report | Comparison:
     config.validate_for(strategies)
     if not questions:
@@ -114,67 +112,42 @@ def benchmark(
     chunks = [chunk for doc in documents for chunk in chunk_document(doc, config)]
     corpus_sha256 = fingerprint(documents)
     dataset_sha256 = fingerprint(questions)
-    # Build each index once. Each measured pipeline still runs its own queries.
-    sources: dict[str, Retriever] = {}
-    build_times: dict[str, float] = {}
-    embeddings: EmbeddingStats | None = None
-    combined = "hybrid" in strategies or "rerank" in strategies
-    if combined or "bm25" in strategies:
-        progress("indexing BM25", 0, len(chunks))
-        start = perf_counter()
-        sources["bm25"] = BM25Retriever(chunks, k1=config.bm25_k1, b=config.bm25_b)
-        build_times["bm25"] = (perf_counter() - start) * 1000
-    if combined or "vector" in strategies:
-        from retrieval_lab.vector import VectorRetriever
-
-        progress("loading encoder", 0, 0)
-        vector = VectorRetriever(connection)
-        progress("indexing vectors", 0, len(chunks))
-        start = perf_counter()
-        embeddings = vector.index(chunks, progress)
-        build_times["vector"] = (perf_counter() - start) * 1000
-        # Count the same tokenized, truncated inputs as inference, outside timed searches.
-        embeddings.query_tokens = vector.count_tokens(
-            [questions[0].query, *(q.query for q in questions)]
-        )
-        sources["vector"] = vector
-
     reports: list[Report] = []
-    for strategy in strategies:
-        selected = {strategy: sources[strategy]} if strategy in sources else sources
-        if strategy == "rerank":
-            progress("loading reranker", 0, 0)
-        reranker = CrossEncoderReranker(chunks) if strategy == "rerank" else None
-        results = evaluate(Pipeline(selected, config, reranker), questions, strategy, progress)
-        latency = _latency([r.latency_ms for r in results if r.latency_ms is not None])
-        stages = {
-            stage: _latency([result.stage_ms[stage] for result in results])
-            for stage in results[0].stage_ms
-        }
-        reports.append(
-            Report(
-                created_at=datetime.now(UTC),
-                strategy=strategy,
-                config=config,
-                corpus_sha256=corpus_sha256,
-                dataset_sha256=dataset_sha256,
-                document_count=len(documents),
-                chunk_count=len(chunks),
-                metrics=Metrics(
-                    recall=fmean(result.metrics.recall for result in results),
-                    mrr=fmean(result.metrics.mrr for result in results),
-                    ndcg=fmean(result.metrics.ndcg for result in results),
-                ),
-                performance=Performance(
-                    index_ms=sum(build_times[name] for name in selected),
-                    p50_ms=latency.p50_ms,
-                    p95_ms=latency.p95_ms,
-                    stages=stages,
-                    embeddings=embeddings if "vector" in selected else None,
-                    reranker=reranker.stats if reranker else None,
-                ),
-                queries=results,
-                confidence_95=confidence_intervals(results, config.bootstrap_samples, config.seed),
+    with factory(chunks, questions, config, strategies, progress) as build:
+        for strategy in strategies:
+            prepared = build(strategy)
+            results = evaluate(prepared.pipeline, questions, strategy, progress)
+            latency = _latency([r.latency_ms for r in results if r.latency_ms is not None])
+            stages = {
+                stage: _latency([result.stage_ms[stage] for result in results])
+                for stage in results[0].stage_ms
+            }
+            reports.append(
+                Report(
+                    created_at=datetime.now(UTC),
+                    strategy=strategy,
+                    config=config,
+                    corpus_sha256=corpus_sha256,
+                    dataset_sha256=dataset_sha256,
+                    document_count=len(documents),
+                    chunk_count=len(chunks),
+                    metrics=Metrics(
+                        recall=fmean(result.metrics.recall for result in results),
+                        mrr=fmean(result.metrics.mrr for result in results),
+                        ndcg=fmean(result.metrics.ndcg for result in results),
+                    ),
+                    performance=Performance(
+                        index_ms=prepared.index_ms,
+                        p50_ms=latency.p50_ms,
+                        p95_ms=latency.p95_ms,
+                        stages=stages,
+                        embeddings=prepared.embeddings,
+                        reranker=prepared.reranker,
+                    ),
+                    queries=results,
+                    confidence_95=confidence_intervals(
+                        results, config.bootstrap_samples, config.seed
+                    ),
+                )
             )
-        )
     return reports[0] if len(reports) == 1 else Comparison(reports=reports)
