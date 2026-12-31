@@ -5,6 +5,7 @@ from pathlib import Path
 from statistics import fmean
 
 from retrieval_lab import beir, sdk
+from retrieval_lab.artifacts import reports
 from retrieval_lab.evaluation import fingerprint
 from retrieval_lab.ingestion import tokenize
 from retrieval_lab.models import Document, Report
@@ -16,9 +17,8 @@ from retrieval_lab.study import (
     load_round,
     read_trial,
     relevant_hits,
-    reports,
-    write_csv,
 )
+from retrieval_lab.study_reports import write_csv
 
 COLLECTIONS: dict[str, beir.Collection] = {"strategy-comparison": "scifact", "nfcorpus": "nfcorpus"}
 
@@ -31,7 +31,7 @@ def trial(directory: Path, study: str) -> tuple[list[Document], dict[str, Report
     dataset = fingerprint(questions)
     rankings: dict[str, Report] = {}
     chunk_settings: set[tuple[str, int, int]] = set()
-    for result in load_round(directory, study, 1, []):
+    for result in load_round(directory, study, 1):
         for row in reports(result):
             if (
                 row.corpus_sha256 != corpus

@@ -1,6 +1,7 @@
 """Offline replay verification independent of database state and timing variance."""
 
 from math import isfinite
+from typing import TypedDict
 
 from pydantic import BaseModel, Field
 
@@ -16,6 +17,13 @@ class Change(BaseModel):
     differences: list[str]
     baseline_ids: list[str]
     candidate_ids: list[str]
+
+
+class TimingComparison(TypedDict):
+    configuration: int
+    strategy: Strategy
+    baseline_p95_ms: float | None
+    candidate_p95_ms: float | None
 
 
 class Verification(BaseModel):
@@ -41,7 +49,7 @@ class Verification(BaseModel):
     metrics_only: bool
     changed_queries: int = 0
     examples: list[Change] = Field(default_factory=list[Change])
-    timings: list[dict[str, object]] = Field(default_factory=list[dict[str, object]])
+    timings: list[TimingComparison] = Field(default_factory=list[TimingComparison])
     passed: bool = False
 
 

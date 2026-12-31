@@ -2,8 +2,7 @@
 
 import typer
 
-from retrieval_lab import diagnostics, evidence, study
-from retrieval_lab.cli import comparison, datasets, discovery, history, inspection, reports
+from retrieval_lab.cli import comparison, datasets, discovery, history, inspection, reports, study
 from retrieval_lab.cli.experiments import index, pending, resume, run
 from retrieval_lab.command import CommandGroup
 from retrieval_lab.readiness import doctor
@@ -18,8 +17,6 @@ app = typer.Typer(
 )
 
 
-study.app.command("diagnose")(diagnostics.diagnose)
-study.app.command("evidence")(evidence.evaluate)
 app.add_typer(study.app, name="study", help="Reproduce the published two-collection study.")
 app.command()(run)
 app.command()(index)

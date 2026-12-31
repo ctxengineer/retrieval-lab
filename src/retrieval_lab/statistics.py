@@ -22,7 +22,7 @@ def mean_metrics(queries: Sequence[QueryResult]) -> Metrics:
     )
 
 
-def _validate_metrics(report: Report) -> None:
+def validate_metrics(report: Report) -> None:
     # A paired interval and the point estimate must describe the same observations.
     means = mean_metrics(report.queries)
     for metric in _METRICS:
@@ -115,8 +115,8 @@ def _pairs(
             or ids != {q.question.id for q in b.queries}
         ):
             raise ValueError("Comparisons require the same unique query IDs")
-        _validate_metrics(a)
-        _validate_metrics(b)
+        validate_metrics(a)
+        validate_metrics(b)
     return pairs
 
 

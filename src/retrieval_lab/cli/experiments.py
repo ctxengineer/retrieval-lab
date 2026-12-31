@@ -13,11 +13,11 @@ from pydantic import ValidationError
 
 from retrieval_lab import artifact_store, beir, sdk
 from retrieval_lab.artifact_store import Selection
-from retrieval_lab.cli.procedures import PROCEDURE_INPUT, directory_procedure, override
+from retrieval_lab.cli import procedures
 from retrieval_lab.command import emit, fail
 from retrieval_lab.execution import resume_execution
 from retrieval_lab.experiments import validate_sweep_key
-from retrieval_lab.models import Chunking, ParameterRangeError
+from retrieval_lab.models import ParameterRangeError
 from retrieval_lab.observations import scoped_summary, show_snapshot
 from retrieval_lab.parameters import PARAMETERS
 from retrieval_lab.progress import Progress, silent
@@ -66,25 +66,6 @@ def _grid(options: list[str]) -> dict[str, list[object]]:
     return grid
 
 
-def _options(
-    ctx: typer.Context, sweep: list[str] | None, strategies: str | None
-) -> dict[str, object]:
-    fields = (set(sdk.Procedure.model_fields) | set(sdk.IndexProcedure.model_fields)) - {
-        "command",
-        "sweep",
-        "dataset",
-        "strategies",
-    }
-    options = {
-        key: value for key, value in ctx.params.items() if key in fields and value is not None
-    }
-    if strategies is not None:
-        options["strategies"] = [s.strip() for s in strategies.split(",")]
-    if sweep:
-        options["sweep"] = _grid(sweep)
-    return options
-
-
 def run(
     ctx: typer.Context,
     target: Annotated[
@@ -100,40 +81,24 @@ def run(
     documents: Annotated[
         str | None, typer.Option(help="JSONL corpus or Markdown, HTML or PDF directory.")
     ] = None,
-    name: Annotated[str | None, typer.Option(help=PARAMETERS["name"].description)] = None,
-    strategies: Annotated[
-        str | None, typer.Option(help="Comma-separated bm25,vector,hybrid,rerank.")
-    ] = None,
-    query_limit: Annotated[
-        int | None, typer.Option(help=PARAMETERS["query_limit"].description)
-    ] = None,
-    top_k: Annotated[int | None, typer.Option(help=PARAMETERS["top_k"].description)] = None,
-    chunking: Annotated[
-        Chunking | None, typer.Option(help=PARAMETERS["chunking"].description)
-    ] = None,
-    chunk_size: Annotated[
-        int | None, typer.Option(help=PARAMETERS["chunk_size"].description)
-    ] = None,
-    overlap: Annotated[int | None, typer.Option(help=PARAMETERS["overlap"].description)] = None,
-    candidate_count: Annotated[
-        int | None, typer.Option(help=PARAMETERS["candidate_count"].description)
-    ] = None,
-    rerank_count: Annotated[
-        int | None, typer.Option(help=PARAMETERS["rerank_count"].description)
-    ] = None,
-    rrf_k: Annotated[int | None, typer.Option(help=PARAMETERS["rrf_k"].description)] = None,
-    bm25_k1: Annotated[float | None, typer.Option(help=PARAMETERS["bm25_k1"].description)] = None,
-    bm25_b: Annotated[float | None, typer.Option(help=PARAMETERS["bm25_b"].description)] = None,
+    name: procedures.NameOption = None,
+    strategies: procedures.StrategiesOption = None,
+    query_limit: procedures.QueryLimitOption = None,
+    top_k: procedures.TopKOption = None,
+    chunking: procedures.ChunkingOption = None,
+    chunk_size: procedures.ChunkSizeOption = None,
+    overlap: procedures.OverlapOption = None,
+    candidate_count: procedures.CandidateCountOption = None,
+    rerank_count: procedures.RerankCountOption = None,
+    rrf_k: procedures.RrfKOption = None,
+    bm25_k1: procedures.Bm25K1Option = None,
+    bm25_b: procedures.Bm25BOption = None,
     bootstrap_samples: Annotated[
         int | None, typer.Option(help=PARAMETERS["bootstrap_samples"].description)
     ] = None,
     seed: Annotated[int | None, typer.Option(help=PARAMETERS["seed"].description)] = None,
-    hourly_usd: Annotated[
-        float | None, typer.Option(help=PARAMETERS["hourly_usd"].description)
-    ] = None,
-    embedding_usd_per_million: Annotated[
-        float | None, typer.Option(help=PARAMETERS["embedding_usd_per_million"].description)
-    ] = None,
+    hourly_usd: procedures.HourlyUsdOption = None,
+    embedding_usd_per_million: procedures.EmbeddingUsdOption = None,
     sweep: Annotated[
         list[str] | None,
         typer.Option(help="Repeat --sweep chunk-size=128,256 for a grid. See describe NAME."),
@@ -170,18 +135,20 @@ def run(
         parent = artifact_store.resolve(target, experiment)
         experiment = parent.path.parent.parent
     try:
-        options = _options(ctx, sweep, strategies)
+        options = procedures.supplied_options(ctx, strategies)
+        if sweep:
+            options["sweep"] = _grid(sweep)
         if parent:
             original = parent.procedure
             if isinstance(original, sdk.IndexProcedure):
                 spec = sdk.IndexProcedure.model_validate(original.model_dump() | options)
             else:
-                spec = override(original, options)
+                spec = procedures.override(original, options)
         elif procedure is not None:
             if target or options:
                 raise typer.BadParameter("Use either a complete --procedure or dataset and options")
             raw = sys.stdin.read() if str(procedure) == "-" else procedure.read_bytes()
-            spec = PROCEDURE_INPUT.validate_json(raw)
+            spec = procedures.PROCEDURE_INPUT.validate_json(raw)
         elif target:
             spec, experiment = _dataset(target, options, experiment, documents)
         else:
@@ -239,7 +206,7 @@ def _dataset(
     if experiment and experiment.resolve() != Path(target).resolve():
         raise typer.BadParameter("Directory input already sets the experiment directory")
     root = Path(target)
-    return directory_procedure(root, options), root
+    return procedures.directory_procedure(root, options), root
 
 
 def _perform(

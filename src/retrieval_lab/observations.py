@@ -1,7 +1,9 @@
 """Small, offline views of an artifact."""
 
 from pathlib import Path
+from typing import Literal, NotRequired, TypedDict
 
+from pydantic import JsonValue
 from rich.console import Console
 from rich.table import Table
 
@@ -9,11 +11,61 @@ from retrieval_lab.artifact_store import Selection
 from retrieval_lab.artifacts import AnyArtifact, Artifact, HistoryArtifact, IndexArtifact, reports
 from retrieval_lab.exports import Result
 from retrieval_lab.inspection import SnippetSource, snippets
-from retrieval_lab.models import QueryResult
+from retrieval_lab.models import QueryResult, Strategy
 from retrieval_lab.statistics import QueryDifference
 
 
-def measurements(run: Result, view: str) -> dict[str, object]:
+class ArtifactSummary(TypedDict):
+    ref: str
+    id: str
+    procedure_id: str
+    parent_id: str | None
+    artifact: str
+    status: Literal["completed"]
+    command: Literal["run", "index"]
+    parent_ref: NotRequired[str]
+    rows: NotRequired[int]
+    measurements: NotRequired[int]
+    omitted_queries: NotRequired[int]
+    dataset: NotRequired[str]
+    configurations: NotRequired[int]
+
+
+class RetrievalSnapshot(TypedDict):
+    ref: str
+    dataset: str
+    queries: int
+    runs: list[dict[str, JsonValue]]
+
+
+class ExecutionSummary(ArtifactSummary, total=False):
+    queries: int
+    runs: list[dict[str, JsonValue]]
+    configuration_id: str
+    fingerprints: dict[str, JsonValue]
+    warnings: list[str]
+
+
+class QuerySide(TypedDict):
+    ref: str | None
+    strategy: Strategy
+    metrics: dict[str, float]
+    relevant_ranks: dict[str, int]
+    hits: NotRequired[list[dict[str, JsonValue]]]
+    relevant_stages: NotRequired[dict[str, JsonValue] | None]
+    latency_ms: NotRequired[float | None]
+    snippets: NotRequired[dict[str, str]]
+
+
+class QueryChange(TypedDict):
+    query: str
+    baseline: QuerySide
+    candidate: QuerySide
+    delta: dict[str, float]
+    question: NotRequired[dict[str, JsonValue]]
+
+
+def measurements(run: Result, view: str) -> dict[str, JsonValue]:
     if view == "timings":
         return {
             r.strategy: r.performance.model_dump(mode="json") if r.performance else None
@@ -34,8 +86,8 @@ def measurements(run: Result, view: str) -> dict[str, object]:
     }
 
 
-def summary(path: Path, artifact: AnyArtifact | HistoryArtifact) -> dict[str, object]:
-    result: dict[str, object] = {
+def summary(path: Path, artifact: AnyArtifact | HistoryArtifact) -> ArtifactSummary:
+    result: ArtifactSummary = {
         "ref": artifact.ref,
         "id": artifact.id,
         "procedure_id": artifact.procedure_id,
@@ -51,12 +103,13 @@ def summary(path: Path, artifact: AnyArtifact | HistoryArtifact) -> dict[str, ob
             else ""
         )
     if isinstance(artifact, IndexArtifact):
-        return dict(
-            result, rows=artifact.procedure.rows, measurements=len(artifact.result.measurements)
-        )
+        result["rows"] = artifact.procedure.rows
+        result["measurements"] = len(artifact.result.measurements)
+        return result
     if artifact.metadata.omitted_queries:
         result["omitted_queries"] = artifact.metadata.omitted_queries
-    result.update(dataset=artifact.procedure.dataset, configurations=len(artifact.result.runs))
+    result["dataset"] = artifact.procedure.dataset
+    result["configurations"] = len(artifact.result.runs)
     return result
 
 
@@ -66,7 +119,7 @@ def _varying_fields(artifact: Artifact) -> list[str]:
 
 def snapshot(
     selection: Selection, view: str = "metrics", *, compact: bool = True
-) -> dict[str, object]:
+) -> RetrievalSnapshot | dict[str, JsonValue]:
     artifact = selection.artifact
     if isinstance(artifact, IndexArtifact):
         keys = {"method", "clients", "effort", "p95_ms", "p50_ms", "qps", "ann_recall"}
@@ -74,6 +127,12 @@ def snapshot(
             "ref": selection.ref,
             "measurements": [r.model_dump(include=keys) for r in artifact.result.measurements],
         }
+    return _retrieval_snapshot(artifact, selection, view, compact)
+
+
+def _retrieval_snapshot(
+    artifact: Artifact, selection: Selection, view: str, compact: bool
+) -> RetrievalSnapshot:
     runs = selection.runs()
     fields = set(_varying_fields(artifact)) if compact else None
     queries = artifact.metadata.omitted_queries or len(reports(runs[0])[0].queries)
@@ -151,7 +210,7 @@ def show_snapshot(selection: Selection) -> None:
     console.print(table)
 
 
-def dataset_details(artifact: Artifact) -> dict[str, object]:
+def dataset_details(artifact: Artifact) -> dict[str, JsonValue]:
     if artifact.metadata.manifest:
         return artifact.metadata.manifest.model_dump(mode="json", exclude_none=True)
     first = reports(artifact.result.runs[0])[0]
@@ -166,11 +225,15 @@ def dataset_details(artifact: Artifact) -> dict[str, object]:
     }
 
 
-def scoped_summary(selection: Selection) -> dict[str, object]:
-    result = summary(selection.path, selection.artifact)
+def scoped_summary(selection: Selection) -> ExecutionSummary:
+    result: ExecutionSummary = {**summary(selection.path, selection.artifact)}
     if isinstance(selection.artifact, Artifact):
-        result.update(snapshot(selection), configurations=len(selection.runs()))
-        if len(selection.runs()) == 1:
+        selected = _retrieval_snapshot(selection.artifact, selection, "metrics", True)
+        result["ref"] = selected["ref"]
+        result["queries"] = selected["queries"]
+        result["runs"] = selected["runs"]
+        result["configurations"] = len(selected["runs"])
+        if result["configurations"] == 1:
             result["configuration_id"] = selection.configuration_id
         result["fingerprints"] = {
             k: v for k, v in dataset_details(selection.artifact).items() if k.endswith("_sha256")
@@ -178,7 +241,7 @@ def scoped_summary(selection: Selection) -> dict[str, object]:
     return result
 
 
-def observe(view: str, selection: Selection) -> object:
+def observe(view: str, selection: Selection) -> JsonValue | ExecutionSummary | RetrievalSnapshot:
     artifact = selection.artifact
     if view == "manifest":
         if not isinstance(artifact, Artifact):
@@ -207,11 +270,11 @@ def query_change(
     detail: bool,
     baseline_source: SnippetSource | None,
     candidate_source: SnippetSource | None,
-) -> dict[str, object]:
+) -> QueryChange:
     def side(
-        ref: str | None, strategy: str, row: QueryResult, source: SnippetSource | None
-    ) -> dict[str, object]:
-        result: dict[str, object] = {
+        ref: str | None, strategy: Strategy, row: QueryResult, source: SnippetSource | None
+    ) -> QuerySide:
+        result: QuerySide = {
             "ref": ref,
             "strategy": strategy,
             "metrics": row.metrics.model_dump(),
@@ -222,18 +285,16 @@ def query_change(
             },
         }
         if detail:
-            result.update(
-                hits=[hit.model_dump(exclude_none=True) for hit in row.hits],
-                relevant_stages=row.model_dump(mode="json", exclude_none=True).get(
-                    "relevant_stages"
-                ),
-                latency_ms=row.latency_ms,
+            result["hits"] = [hit.model_dump(exclude_none=True) for hit in row.hits]
+            result["relevant_stages"] = row.model_dump(mode="json", exclude_none=True).get(
+                "relevant_stages"
             )
+            result["latency_ms"] = row.latency_ms
         if source is not None:
             result["snippets"] = snippets(row, *source)
         return result
 
-    item: dict[str, object] = {
+    item: QueryChange = {
         "query": change.before.question.id,
         "baseline": side(left, change.baseline_strategy, change.before, baseline_source),
         "candidate": side(right, change.candidate_strategy, change.after, candidate_source),

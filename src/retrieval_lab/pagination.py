@@ -1,7 +1,7 @@
 """One explicit paging contract for bounded CLI observations."""
 
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, TypedDict
 
 import typer
 
@@ -11,6 +11,15 @@ AllRows = Annotated[bool, typer.Option("--all", help="Return every matching row.
 Count = Annotated[bool, typer.Option("--count", help="Return only the total before pagination.")]
 
 
+class PagePayload[T](TypedDict):
+    total: int
+    returned: int
+    offset: int
+    limit: int
+    has_more: bool
+    items: list[T]
+
+
 @dataclass(frozen=True)
 class Page[T]:
     items: list[T]
@@ -18,7 +27,7 @@ class Page[T]:
     offset: int
     limit: int
 
-    def payload(self) -> dict[str, object]:
+    def payload(self) -> PagePayload[T]:
         return {
             "total": self.total,
             "returned": len(self.items),

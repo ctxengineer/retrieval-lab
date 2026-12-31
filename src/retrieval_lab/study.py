@@ -1,35 +1,19 @@
-"""Run the controlled retrieval study and analyze archived results offline."""
+"""Trial validation and analysis for the controlled retrieval study."""
 
-import csv
 import hashlib
-import json
-import os
-import subprocess
-from importlib.resources import files
-from math import isfinite
+from dataclasses import dataclass, field
 from pathlib import Path
 from statistics import median
-
-import typer
+from typing import TypedDict
 
 from retrieval_lab import sdk
 from retrieval_lab.artifacts import reports
-from retrieval_lab.evaluation import fingerprint
 from retrieval_lab.exports import Result
-from retrieval_lab.models import QueryResult, Report, RunInfo
-from retrieval_lab.regression import DEFAULT_THRESHOLDS
+from retrieval_lab.models import Environment, ModelStats, QueryResult, Report, RunInfo
+from retrieval_lab.statistics import validate_metrics
 
 EXPERIMENTS = Path("experiments")
 ROOT = EXPERIMENTS / "retrieval-strategies"
-
-
-def definition(study: str) -> sdk.Procedure:
-    artifact = sdk.load_artifact(ROOT / "results" / f"{study}.json")
-    if not isinstance(artifact, sdk.Artifact):
-        raise ValueError(f"{study} is not a retrieval experiment")
-    return artifact.procedure
-
-
 SWEEPS = ("chunking-sweep", "hybrid-tuning", "reranking-depth")
 TESTS = ("strategy-comparison", "nfcorpus")
 FUSION = {"strategy-comparison": "scifact-fusion", "nfcorpus": "nfcorpus-fusion"}
@@ -40,7 +24,13 @@ THREADS = {
     "OPENBLAS_NUM_THREADS": "1",
     "TOKENIZERS_PARALLELISM": "false",
 }
-app = typer.Typer(no_args_is_help=True)
+
+
+def definition(study: str) -> sdk.Procedure:
+    artifact = sdk.load_artifact(ROOT / "results" / f"{study}.json")
+    if not isinstance(artifact, sdk.Artifact):
+        raise ValueError(f"{study} is not a retrieval experiment")
+    return artifact.procedure
 
 
 def archive(directory: Path, study: str, trial: int = 1) -> Path:
@@ -62,38 +52,9 @@ def read_trial(path: Path, study: str) -> list[Result]:
             or (experiment.query_limit and len(rows[0].queries) != experiment.query_limit)
         ):
             raise ValueError(f"{path} does not match {study}")
+        for report in rows:
+            validate_metrics(report)
     return results
-
-
-@app.command()
-def run(directory: Path, resume: bool = False, include_depths: bool = False) -> None:
-    """Run training sweeps once and repeat each complete test collection three times."""
-    directory.mkdir(parents=True, exist_ok=True)
-    jobs = [(name, 1) for name in SWEEPS]
-    jobs.extend((name, trial) for trial in range(1, TRIALS + 1) for name in TESTS)
-    jobs.extend((name, trial) for trial in range(1, TRIALS + 1) for name in FUSION.values())
-    if include_depths:
-        jobs.extend([("scifact-depth", 1), ("nfcorpus-depth", 1)])
-    if not resume and any(archive(directory, *job).exists() for job in jobs):
-        raise typer.BadParameter("Study results already exist. Use --resume or a fresh directory.")
-    for name, trial in jobs:
-        target = archive(directory, name, trial)
-        if resume and target.exists():
-            read_trial(target, name)
-            continue
-        typer.echo(f"Running {name} (trial {trial})")
-        # A fresh process keeps model loading and peak memory comparable across trials.
-        completed = subprocess.run(
-            ["retrieval-lab", "run", "--procedure", "-", "--experiment", str(directory), "--json"],
-            input=definition(name).model_dump_json(),
-            stdout=subprocess.PIPE,
-            text=True,
-            check=True,
-            env=os.environ | THREADS,
-        )
-        source = Path(json.loads(completed.stdout)["artifact"])
-        read_trial(source, name)
-        os.link(source, target)
 
 
 type Cell = str | int | float | None
@@ -119,65 +80,6 @@ def label(study: str, report: Report) -> str:
     if report.strategy == "hybrid" and config.rrf_k != 60:
         return f"hybrid-k{config.rrf_k}"
     return report.strategy
-
-
-@app.command()
-def quality(study: str, directory: Path, replay: bool = False) -> None:
-    """Gate a full test split against frozen aggregate scores. Replay reads trial one."""
-    if study not in TESTS:
-        raise typer.BadParameter(f"Choose one of {TESTS}")
-    directory.mkdir(parents=True, exist_ok=True)
-    if not replay:
-        names = (study, FUSION[study])
-        if any(archive(directory, name).exists() for name in names):
-            raise typer.BadParameter("Use a fresh directory or --replay")
-        for name in names:
-            path = archive(directory, name)
-            artifact = sdk.execute(definition(name), directory)
-            os.link(directory / "results" / f"{artifact.id}.json", path)
-
-    reference = ROOT / "results"
-    manifest = json.loads((reference / "manifest.json").read_text(encoding="utf-8"))
-    inputs = next(row for row in manifest["inputs"] if row["file"] == archive(ROOT, study).name)
-    with (reference / "scores.csv").open(encoding="utf-8") as stream:
-        baseline = {r["setting"]: r for r in csv.DictReader(stream) if r["study"] == study}
-
-    loaded = load_round(directory, study, 1, [])
-    rows = [r for result in loaded for r in reports(result)]
-    if len(rows) != len(baseline) or {label(study, r) for r in rows} != baseline.keys():
-        raise ValueError("Candidate settings differ from the reference study")
-
-    typer.echo(f"## {TITLES[study]} quality vs. published scores")
-    typer.echo("Each cell shows the candidate score and absolute change. P95 is advisory.\n")
-    typer.echo("| Setting | Queries | Recall@5 | MRR@5 | NDCG@5 | P95 ms | Gate |")
-    typer.echo("| --- | ---: | ---: | ---: | ---: | ---: | --- |")
-    failed = False
-    for report in rows:
-        setting = label(study, report)
-        ref = baseline[setting]
-        if (
-            report.dataset_sha256 != inputs["dataset_sha256"]
-            or report.corpus_sha256 != inputs["corpus_sha256"]
-            or fingerprint([q.question for q in report.queries]) != report.dataset_sha256
-            or len({q.question.id for q in report.queries}) != len(report.queries)
-            or len(report.queries) != int(ref["queries"])
-            or report.config.top_k != int(ref["top_k"])
-            or not report.performance
-        ):
-            raise ValueError(f"Unmatched inputs or missing measurements for {setting}")
-        verdict = "PASS"
-        cells = [setting, ref["queries"]]
-        for metric, limit in DEFAULT_THRESHOLDS.quality_limits().items():
-            value = float(getattr(report.metrics, metric))
-            delta = value - float(ref[metric])
-            if not isfinite(delta) or not 0 <= value <= 1 or delta < -limit - 1e-12:
-                verdict = "FAIL"
-                failed = True
-            cells.append(f"{value:.4f} ({delta:+.4f})")
-        cells.extend([f"{report.performance.p95_ms:.1f}", verdict])
-        typer.echo("| " + " | ".join(cells) + " |")
-    if failed:
-        raise typer.Exit(1)
 
 
 def summarize_trials(study: str, trials: tuple[Report, ...]) -> Row:
@@ -235,13 +137,6 @@ def paired(study: str, before: Report, after: Report) -> Row:
         row[f"{metric}_low"] = interval.low
         row[f"{metric}_high"] = interval.high
     return row
-
-
-def write_csv(path: Path, rows: list[Row]) -> None:
-    with path.open("w", encoding="utf-8", newline="") as fp:
-        writer = csv.DictWriter(fp, fieldnames=list(rows[0]), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 def contrasts(study: str, rows: list[Report]) -> list[tuple[Report, Report]]:
@@ -331,13 +226,29 @@ def examples(study: str, before: Report, after: Report) -> list[Row]:
     return win + loss
 
 
+class TrialInput(TypedDict):
+    file: str
+    sha256: str
+    run_ids: list[str]
+    dataset_sha256: str
+    corpus_sha256: str
+    experiment: str
+    dataset: str | None
+    query_limit: int | None
+    sampling_seed: int | None
+    git_dirty: bool | None
+
+
 def load_round(
-    directory: Path, study: str, trial: int, provenance: list[dict[str, object]]
+    directory: Path, study: str, trial: int, provenance: list[TrialInput] | None = None
 ) -> list[Result]:
     combined: list[Result] = []
     for name in [study, FUSION[study]] if study in FUSION else [study]:
         path = archive(directory, name, trial)
         loaded = read_trial(path, name)
+        combined.extend(loaded)
+        if provenance is None:
+            continue
         first = reports(loaded[0])[0]
         run = loaded[0].run
         provenance.append(
@@ -354,145 +265,66 @@ def load_round(
                 "git_dirty": run.environment.git_dirty if run and run.environment else None,
             }
         )
-        combined.extend(loaded)
     return combined
 
 
-@app.command()
-def analyze(directory: Path) -> None:
-    """Summarize completed trials without connecting to PostgreSQL."""
-    output = directory / "results"
-    output.mkdir(exist_ok=True)
-    scores: list[Row] = []
-    differences: list[Row] = []
-    times: list[Row] = []
-    cases: dict[str, list[Row]] = {}
-    provenance: list[dict[str, object]] = []
-    models: dict[str, dict[str, str]] = {}
-    run_ids: set[str] = set()
-    environment = None
-    for study in (*TESTS, *SWEEPS):
-        count = TRIALS if study in TESTS else 1
-        rounds: list[list[Report]] = []
-        for trial in range(1, count + 1):
-            loaded = load_round(directory, study, trial, provenance)
-            rows: list[Report] = []
-            for result in loaded:
-                run = result.run
-                if run is None:
-                    raise ValueError(f"No run metadata in {study}")
-                if run.id in run_ids:
-                    raise ValueError(f"Reused run {run.id} in {study}")
-                run_ids.add(run.id)
-                if run.environment is None:
-                    raise ValueError(f"No environment metadata in {study}")
-                # Local output files can change git status between successive trials.
-                current = run.environment.model_dump(exclude={"git_dirty"})
-                if environment is None:
-                    environment = current
-                if current != environment:
-                    raise ValueError(f"Environment changed in {study}")
-                for report in reports(result):
-                    if report.performance:
-                        for model in (report.performance.embeddings, report.performance.reranker):
-                            if model:
-                                settings = {"revision": model.revision, "device": model.device}
-                                if models.setdefault(model.model, settings) != settings:
-                                    raise ValueError(f"Model settings changed in {study}")
-                    rows.append(report)
-                    times.append(timing(study, trial, report, run))
-            first = rows[0]
-            if not all(
-                r.dataset_sha256 == first.dataset_sha256 and r.corpus_sha256 == first.corpus_sha256
-                for r in rows
-            ):
-                raise ValueError(f"Mixed inputs in {study}")
-            rounds.append(rows)
-            if trial == 1:
-                title = TITLES[study] + (" · Trial 1" if study in TESTS else " · SciFact training")
-                (directory / f"{study}.html").write_text(
-                    sdk.export(loaded, title=title), encoding="utf-8"
-                )
-        scores.extend(summarize_trials(study, group) for group in zip(*rounds, strict=True))
+@dataclass
+class StudyAnalysis:
+    """Collect comparable measurements and their source records across trials."""
+
+    scores: list[Row] = field(default_factory=list[Row])
+    differences: list[Row] = field(default_factory=list[Row])
+    times: list[Row] = field(default_factory=list[Row])
+    cases: dict[str, list[Row]] = field(default_factory=dict[str, list[Row]])
+    provenance: list[TrialInput] = field(default_factory=list[TrialInput])
+    models: dict[str, dict[str, str]] = field(default_factory=dict[str, dict[str, str]])
+    environment: Environment | None = None
+    _run_ids: set[str] = field(default_factory=set[str])
+
+    def _record_model(self, study: str, model: ModelStats | None) -> None:
+        if model:
+            settings = {"revision": model.revision, "device": model.device}
+            if self.models.setdefault(model.model, settings) != settings:
+                raise ValueError(f"Model settings changed in {study}")
+
+    def record(self, study: str, trial: int, loaded: list[Result]) -> list[Report]:
+        rows: list[Report] = []
+        for result in loaded:
+            run = result.run
+            if run is None:
+                raise ValueError(f"No run metadata in {study}")
+            if run.id in self._run_ids:
+                raise ValueError(f"Reused run {run.id} in {study}")
+            self._run_ids.add(run.id)
+            if run.environment is None:
+                raise ValueError(f"No environment metadata in {study}")
+            # Local output files can change git status between successive trials.
+            current = run.environment.model_copy(update={"git_dirty": None})
+            if self.environment is None:
+                self.environment = current
+            if current != self.environment:
+                raise ValueError(f"Environment changed in {study}")
+            for report in reports(result):
+                if report.performance:
+                    self._record_model(study, report.performance.embeddings)
+                    self._record_model(study, report.performance.reranker)
+                rows.append(report)
+                self.times.append(timing(study, trial, report, run))
+        first = rows[0]
+        if not all(
+            r.dataset_sha256 == first.dataset_sha256 and r.corpus_sha256 == first.corpus_sha256
+            for r in rows
+        ):
+            raise ValueError(f"Mixed inputs in {study}")
+        return rows
+
+    def summarize(self, study: str, rounds: list[list[Report]]) -> None:
+        self.scores.extend(summarize_trials(study, group) for group in zip(*rounds, strict=True))
         for before, after in contrasts(study, rounds[0]):
-            differences.append(paired(study, before, after))
+            self.differences.append(paired(study, before, after))
             if study in TESTS and (label(study, before), label(study, after)) in {
                 ("bm25", "hybrid"),
                 ("hybrid", "rerank"),
                 ("hybrid", "hybrid-k10"),
             }:
-                cases.setdefault(study, []).extend(examples(study, before, after))
-    write_csv(output / "scores.csv", scores)
-    write_csv(output / "paired.csv", differences)
-    write_csv(output / "timings.csv", times)
-    manifest = {
-        "threads": THREADS,
-        "environment": environment,
-        "models": models,
-        "inputs": provenance,
-    }
-    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    data: dict[str, object] = {"scores": scores, "paired": differences, "examples": cases}
-    data.update(diagnostics(output))
-    render(directory / "index.html", data)
-    typer.echo(f"Saved {directory / 'index.html'} and {output}")
-
-
-def render(path: Path, data: dict[str, object]) -> None:
-    payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
-    template = (
-        files("retrieval_lab").joinpath("templates", "overview.html").read_text(encoding="utf-8")
-    )
-    path.write_text(template.replace("{{STUDY}}", payload), encoding="utf-8", newline="\n")
-
-
-SUPPLEMENTS = ("slices", "cases", "depths", "context")
-
-
-def diagnostics(directory: Path) -> dict[str, list[dict[str, str]]]:
-    return {
-        name: list(
-            csv.DictReader((directory / f"{name}.csv").read_text(encoding="utf-8").splitlines())
-        )
-        for name in SUPPLEMENTS
-        if (directory / f"{name}.csv").is_file()
-    }
-
-
-@app.command()
-def demo(output: Path) -> None:
-    """Build the offline demo from published measurements, ranked IDs and the public example."""
-    files = {
-        name: (ROOT / "results" / name).read_text(encoding="utf-8")
-        for name in (
-            "scores.csv",
-            "paired.csv",
-            "timings.csv",
-            "manifest.json",
-            *(f"{name}.csv" for name in SUPPLEMENTS),
-        )
-    }
-
-    def rows(name: str) -> list[Row]:
-        labels = {"study", "setting", "baseline", "candidate"}
-        return [
-            {key: value if key in labels else float(value) for key, value in row.items()}
-            for row in csv.DictReader(files[name].splitlines())
-        ]
-
-    example = sdk.load_artifact(EXPERIMENTS / "technical-support/results/baseline.json")
-    if not isinstance(example, sdk.Artifact) or len(example.result.runs) != 1:
-        raise ValueError("Expected one technical support configuration")
-    render(
-        output,
-        {
-            "scores": rows("scores.csv"),
-            "paired": rows("paired.csv"),
-            "examples": {},
-            **diagnostics(ROOT / "results"),
-            "downloads": files,
-            "example": sdk.export(
-                example.result.runs, title="Equipment manuals · Example", refs=[example.ref]
-            ),
-        },
-    )
+                self.cases.setdefault(study, []).extend(examples(study, before, after))

@@ -12,7 +12,8 @@ from retrieval_lab import beir, sdk
 from retrieval_lab.context import ContextScore, Evidence
 from retrieval_lab.diagnostics import depths, trial
 from retrieval_lab.models import Document, Report
-from retrieval_lab.study import Row, write_csv
+from retrieval_lab.study import Row
+from retrieval_lab.study_reports import write_csv
 
 URL = "https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz"
 SHA256 = "11c621288d41ac144d29b13b0f8503b3820b7d6e8b1f6ff24dff335c196d76be"

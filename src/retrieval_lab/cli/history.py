@@ -9,7 +9,7 @@ from retrieval_lab import artifact_store, reporting, sdk, storage
 from retrieval_lab.cli.common import FormatOption, OutputFormat
 from retrieval_lab.command import emit
 from retrieval_lab.iteration import diff_procedures
-from retrieval_lab.observations import scoped_summary, summary
+from retrieval_lab.observations import ExecutionSummary, scoped_summary, summary
 from retrieval_lab.pagination import AllRows, Count, Limit, Offset, Page, page_size, paginate
 
 
@@ -114,7 +114,7 @@ def lineage(reference: str, experiment: Path | None = None, json: bool = False) 
     """Walk a run's ancestry back to its original procedure."""
     selection = artifact_store.resolve(reference, experiment)
     seen: set[str] = set()
-    ancestry: list[dict[str, object]] = []
+    ancestry: list[ExecutionSummary] = []
     while True:
         item = selection.artifact
         if item.id in seen:
