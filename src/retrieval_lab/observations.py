@@ -199,8 +199,8 @@ def show_snapshot(selection: Selection) -> None:
                     f"{r.metrics.recall:.4f}",
                     f"{r.metrics.mrr:.4f}",
                     f"{r.metrics.ndcg:.4f}",
-                    f"{r.performance.p50_ms:.2f}" if r.performance else "—",
-                    f"{r.performance.p95_ms:.2f}" if r.performance else "—",
+                    f"{r.performance.p50_ms:.2f}",
+                    f"{r.performance.p95_ms:.2f}",
                 )
     console.print(table)
 

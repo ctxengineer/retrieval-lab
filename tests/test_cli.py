@@ -638,7 +638,8 @@ def test_literal_dataset_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     detail = json.loads(cli("inspect", run["ref"], "--query", "q", "--snippets", "--json").stdout)
     assert detail["bm25"]["snippets"]["php"] == record["text"]
     manifest = json.loads(cli("get", "manifest", run["ref"], "--json").stdout)
-    assert manifest["provenance"] == source and manifest["kind"] == "jsonl"
+    assert manifest["kind"] == "jsonl"
+    assert manifest["provenance"] == {**source, "license": None}
     assert run["fingerprints"]["corpus_sha256"] == manifest["corpus_sha256"]
     assert set(manifest["raw_sha256"]) == {"questions", "documents"}
     original = root / "originals"
