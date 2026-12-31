@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ctxengineer/retrieval-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ctxengineer/retrieval-lab/actions/workflows/ci.yml)
 [![Python 3.13+](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)](pyproject.toml#L14)
-[![Pyright strict](https://img.shields.io/badge/Pyright-strict-2D3748)](pyproject.toml#L115)
+[![Pyright strict](https://img.shields.io/badge/Pyright-strict-2D3748)](pyproject.toml#L124)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 Retrieval Lab is a local CLI and typed Python SDK for reproducible retrieval

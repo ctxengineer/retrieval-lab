@@ -105,8 +105,17 @@ jobs:
     steps:
       - *checkout
       - *setup-uv
-      - name: Build source archive and wheel
-        run: uv build --out-dir "$RUNNER_TEMP/packages"
+      - name: Build packages and check the published experiment files
+        run: |
+          for results in experiments/{retrieval-strategies,vector-indexing}/results; do
+            touch "$results/local-only.csv"
+          done
+          uv build --out-dir "$RUNNER_TEMP/packages"
+          unpacked="$RUNNER_TEMP/unpacked"
+          mkdir "$unpacked"
+          tar -xzf "$RUNNER_TEMP/packages"/*.tar.gz -C "$unpacked" --strip-components=1
+          (cd "$unpacked" && find experiments -type f | LC_ALL=C sort) > "$RUNNER_TEMP/packaged"
+          git ls-files experiments | diff -u - "$RUNNER_TEMP/packaged"
       - name: Install wheel in a clean runtime environment
         run: |
           uv sync --locked --no-dev --no-install-project
