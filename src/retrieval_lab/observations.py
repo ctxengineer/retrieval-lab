@@ -206,7 +206,7 @@ def show_snapshot(selection: Selection) -> None:
 
 
 def dataset_details(artifact: Artifact) -> dict[str, JsonValue]:
-    return artifact.metadata.manifest.model_dump(mode="json", exclude_none=True)
+    return artifact.metadata.manifest.model_dump(mode="json")
 
 
 def scoped_summary(selection: Selection) -> ExecutionSummary:

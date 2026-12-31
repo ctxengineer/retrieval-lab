@@ -93,7 +93,7 @@ def _entries[T: AnyArtifact | HistoryArtifact](
             if not named_by_id and (header is None or not header.id.startswith(prefix)):
                 continue
             # Exclude unsupported versions from discovery. Direct reads fail validation.
-            if header and header.schema_version != 2 and not prefix:
+            if header and header.schema_version != 2:
                 continue
             artifact = parse_record(data, adapter)
             if named_by_id and artifact.id != path.stem:

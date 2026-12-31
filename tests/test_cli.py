@@ -507,6 +507,11 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     source.with_name("manifest.json").write_text(
         json.dumps({"procedure_id": published["procedure_id"], "nested": {"id": published["id"]}})
     )
+    # An unsupported record with the same ID must not shadow the current execution.
+    outdated = source.with_name("outdated.json")
+    outdated.write_text(json.dumps(published | {"schema_version": 1}))
+    invalid = cli("get", "artifact", str(outdated), "--json", exit_code=1)
+    assert json.loads(invalid.stderr)["error"]["code"] == "ARTIFACT_ERROR"
     filtered = cli("history", "--procedure", first["procedure_id"], "--json")
     assert {item["ref"] for item in json.loads(filtered.stdout)["items"]} == {ref, repeat["ref"]}
     cli(
@@ -587,6 +592,8 @@ def test_published_experiments_and_discovery(
         > 0
     )
     assert json.loads(cli("replay", study, "--dry-run", "--json").stdout)["dataset"] == "scifact"
+    data = json.loads(cli("get", "manifest", study, "--json").stdout)
+    assert manifest.DatasetManifest.model_validate(data).selected_count == 300
     # More than sixteen published records guarantee a colliding one-digit prefix.
     refs = [r["ref"] for r in json.loads(cli("history", "--all", "--json").stdout)["items"]]
     prefix = next(ref[:2] for ref in refs if sum(r.startswith(ref[:2]) for r in refs) > 1)
