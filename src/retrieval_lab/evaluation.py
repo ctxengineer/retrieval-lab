@@ -70,7 +70,7 @@ def benchmark(
         for strategy in strategies:
             prepared = build(strategy)
             results = evaluate(prepared.pipeline, questions, strategy, progress)
-            latency = latency_summary([r.latency_ms for r in results if r.latency_ms is not None])
+            latency = latency_summary([r.latency_ms for r in results])
             stages = {
                 stage: latency_summary([result.stage_ms[stage] for result in results])
                 for stage in results[0].stage_ms

@@ -10,8 +10,8 @@ from retrieval_lab import artifact_store, storage
 from retrieval_lab.artifacts import (
     Artifact,
     ExecutionId,
-    Metadata,
     Result,
+    RetrievalMetadata,
     load_artifact,
     procedure_id,
 )
@@ -56,13 +56,13 @@ class Checkpoint(BaseModel):
             raise ArtifactError("Missing execution metadata")
         artifact = Artifact(
             id=self.id,
-            schema_version=1,
+            schema_version=2,
             procedure=self.procedure,
             procedure_id=procedure_id(self.procedure),
             parent_id=self.parent_id,
             parent_configuration=self.parent_configuration,
             result=Result(runs=runs),
-            metadata=Metadata(
+            metadata=RetrievalMetadata(
                 created_at=first.created_at,
                 manifest=self.manifest,
                 environment=self.environment,

@@ -68,13 +68,9 @@ def _validate_scores(saved: Metrics, expected: Metrics, context: str) -> None:
             raise ValueError(f"{context} {metric} does not match the underlying measurements")
 
 
-def _validate_latency(saved: Latency, samples: list[float], count: int, context: str) -> None:
+def _validate_latency(saved: Latency, samples: list[float], context: str) -> None:
     if not (0 <= saved.p50_ms <= saved.p95_ms and isfinite(saved.p95_ms)):
         raise ValueError(f"{context} has invalid latency percentiles")
-    if not samples:
-        return  # Legacy exports can omit per-query timings.
-    if len(samples) != count:
-        raise ValueError(f"{context} has incomplete latency measurements")
     observed = latency_summary(samples)
     for key in ("p50_ms", "p95_ms"):
         if not isclose(getattr(saved, key), getattr(observed, key), rel_tol=0, abs_tol=1e-12):
@@ -86,6 +82,8 @@ def validate_metrics(report: Report) -> None:
     rows = report.queries
     if fingerprint([row.question for row in rows]) != report.dataset_sha256:
         raise ValueError(f"{report.strategy} questions do not match the dataset fingerprint")
+    if len({row.question.id for row in rows}) != len(rows):
+        raise ValueError("Each query ID must be unique")
     for row in rows:
         context = f"{report.strategy} query {row.question.id}"
         ranking = [hit.document_id for hit in row.hits]
@@ -95,12 +93,21 @@ def validate_metrics(report: Report) -> None:
         _validate_scores(row.metrics, expected, context)
     _validate_scores(report.metrics, mean_metrics(rows), f"{report.strategy} aggregate")
 
-    if timing := report.performance:
-        samples = [row.latency_ms for row in rows if row.latency_ms is not None]
-        _validate_latency(timing, samples, len(rows), report.strategy)
-        for name, stage in timing.stages.items():
-            samples = [row.stage_ms[name] for row in rows if name in row.stage_ms]
-            _validate_latency(stage, samples, len(rows), f"{report.strategy} stage {name}")
+    timing = report.performance
+    expected_stages = {
+        "bm25": {"bm25"},
+        "vector": {"vector"},
+        "hybrid": {"bm25", "vector", "fusion"},
+        "rerank": {"bm25", "vector", "fusion", "rerank"},
+    }[report.strategy]
+    if timing.stages.keys() != expected_stages or any(
+        row.stage_ms.keys() != expected_stages for row in rows
+    ):
+        raise ValueError(f"{report.strategy} has inconsistent stage measurements")
+    _validate_latency(timing, [row.latency_ms for row in rows], report.strategy)
+    for name, stage in timing.stages.items():
+        samples = [row.stage_ms[name] for row in rows]
+        _validate_latency(stage, samples, f"{report.strategy} stage {name}")
 
 
 def confidence_intervals(
@@ -152,6 +159,16 @@ def _cache(report: Report) -> dict[str, int] | None:
     if report.performance and (stats := report.performance.embeddings):
         return {"encoded": stats.encoded, "cached": stats.cached}
     return None
+
+
+def require_distinct_runs(runs: Sequence[Report | Comparison]) -> None:
+    ids: set[str] = set()
+    for run in runs:
+        if not run.run or not run.run.id:
+            raise ValueError("A run ID is required for each measurement")
+        if run.run.id in ids:
+            raise ValueError("Use distinct runs for independent measurements")
+        ids.add(run.run.id)
 
 
 def _pairs(

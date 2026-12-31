@@ -90,8 +90,7 @@ def summarize_trials(study: str, trials: tuple[Report, ...]) -> Row:
     medians: list[float] = []
     for report in trials:
         if (
-            report.performance is None
-            or report.strategy != first.strategy
+            report.strategy != first.strategy
             or report.config != first.config
             or report.dataset_sha256 != first.dataset_sha256
             or report.corpus_sha256 != first.corpus_sha256
@@ -296,8 +295,6 @@ class StudyAnalysis:
             if run.id in self._run_ids:
                 raise ValueError(f"Reused run {run.id} in {study}")
             self._run_ids.add(run.id)
-            if run.environment is None:
-                raise ValueError(f"No environment metadata in {study}")
             # Local output files can change git status between successive trials.
             current = run.environment.model_copy(update={"git_dirty": None})
             if self.environment is None:

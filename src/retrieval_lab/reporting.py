@@ -131,10 +131,9 @@ def show_query(matches: dict[Strategy, QueryResult]) -> None:
                 f"{stage} {rank.rank or rank.status}" for stage, rank in stages.items()
             )
             console.print(f"{name.upper()} · {doc_id} · {trace}")
-        if result.latency_ms is not None:
-            stages = ", ".join(f"{key} {ms:.2f}" for key, ms in result.stage_ms.items())
-            breakdown = f" ({stages})" if len(result.stage_ms) > 1 else ""
-            console.print(f"{name.upper()} {result.latency_ms:.2f} ms{breakdown}")
+        stages = ", ".join(f"{key} {ms:.2f}" for key, ms in result.stage_ms.items())
+        breakdown = f" ({stages})" if len(result.stage_ms) > 1 else ""
+        console.print(f"{name.upper()} {result.latency_ms:.2f} ms{breakdown}")
 
 
 def show_history(runs: list[RunInfo | RunSummary]) -> None:

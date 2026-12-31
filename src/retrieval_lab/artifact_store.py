@@ -111,7 +111,7 @@ def _artifact(reference: str, directory: Path | None = None) -> tuple[Path, AnyA
 
 
 def select_number(runs: list[Result], selector: str) -> int:
-    """Resolve one-based ordinals and the names and IDs of older report exports."""
+    """Resolve one-based ordinals and run names and IDs in report exports."""
     if selector.isdecimal():
         number = int(selector)
         if 1 <= number <= len(runs):

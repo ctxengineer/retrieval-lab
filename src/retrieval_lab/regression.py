@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from retrieval_lab.models import Comparison, Interval, Report, Strategy
-from retrieval_lab.statistics import compare
+from retrieval_lab.statistics import compare, require_distinct_runs
 
 Drop = Annotated[float, Field(ge=0, le=1)]
 type Status = Literal["pass", "fail", "uncertain", "advisory"]
@@ -122,6 +122,7 @@ def check(
     thresholds: Thresholds = DEFAULT_THRESHOLDS,
 ) -> CheckResult:
     """Check every strategy. Optionally require the entire paired CI to exceed the budget."""
+    require_distinct_runs([baseline, candidate])
     before, after = _reports(baseline), _reports(candidate)
     if before.keys() != after.keys():
         raise ValueError("Checks require the same strategies in the baseline and candidate")

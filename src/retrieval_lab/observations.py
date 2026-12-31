@@ -135,7 +135,7 @@ def _retrieval_snapshot(
 ) -> RetrievalSnapshot:
     runs = selection.runs()
     fields = set(_varying_fields(artifact)) if compact else None
-    queries = artifact.metadata.omitted_queries or len(reports(runs[0])[0].queries)
+    queries = artifact.metadata.manifest.selected_count
     return {
         "ref": selection.ref,
         "dataset": artifact.procedure.dataset,
@@ -177,7 +177,7 @@ def show_snapshot(selection: Selection) -> None:
             )
     else:
         runs = selection.runs()
-        queries = artifact.metadata.omitted_queries or len(reports(runs[0])[0].queries)
+        queries = artifact.metadata.manifest.selected_count
         keys = _varying_fields(artifact)
         title = f"{artifact.procedure.dataset} · {queries} queries"
         if "top_k" not in keys:
@@ -211,18 +211,7 @@ def show_snapshot(selection: Selection) -> None:
 
 
 def dataset_details(artifact: Artifact) -> dict[str, JsonValue]:
-    if artifact.metadata.manifest:
-        return artifact.metadata.manifest.model_dump(mode="json", exclude_none=True)
-    first = reports(artifact.result.runs[0])[0]
-    return {
-        "dataset": artifact.procedure.dataset,
-        "documents": artifact.procedure.documents,
-        "document_count": first.document_count,
-        "selected_count": artifact.metadata.omitted_queries or len(first.queries),
-        "corpus_sha256": first.corpus_sha256,
-        "dataset_sha256": first.dataset_sha256,
-        "raw_sha256": None,
-    }
+    return artifact.metadata.manifest.model_dump(mode="json", exclude_none=True)
 
 
 def scoped_summary(selection: Selection) -> ExecutionSummary:

@@ -12,6 +12,7 @@ from retrieval_lab.experiments import Procedure
 from retrieval_lab.exports import Result
 from retrieval_lab.indexing import IndexProcedure
 from retrieval_lab.models import Report, Strategy
+from retrieval_lab.statistics import require_distinct_runs, validate_metrics
 
 
 class ParameterChange(TypedDict):
@@ -65,8 +66,6 @@ def diff_procedures(
 
 
 def _models(row: Report) -> dict[str, tuple[str, str]]:
-    if not row.performance:
-        return {}
     return {
         m.model: (m.revision, m.device)
         for m in (row.performance.embeddings, row.performance.reranker)
@@ -78,13 +77,15 @@ def _aggregate(rows: Sequence[Report]) -> StrategySummary:
     first = rows[0]
     timings: list[float] = []
     for row in rows:
+        validate_metrics(row)
         if (
             row.dataset_sha256 != first.dataset_sha256
             or row.corpus_sha256 != first.corpus_sha256
             or row.config != first.config
             or row.strategy != first.strategy
             or _models(row) != _models(first)
-            or not row.performance
+            or row.chunk_count != first.chunk_count
+            or row.document_count != first.document_count
             or row.metrics != first.metrics
             or [(q.question.id, q.metrics) for q in row.queries]
             != [(q.question.id, q.metrics) for q in first.queries]
@@ -126,7 +127,9 @@ def summarize_configuration(selections: Sequence[Selection]) -> ConfigurationSum
     return {
         "configuration_id": ids.pop(),
         "refs": [s.ref for s in selections],
-        **_trials([s.artifact for s in selections], [s.runs() for s in selections]),
+        **_trials(
+            [s.artifact for s in selections], [s.runs(require_queries=True) for s in selections]
+        ),
     }
 
 
@@ -140,6 +143,13 @@ def _trials(artifacts: Sequence[AnyArtifact], runs: Sequence[list[Result]]) -> T
         for a in artifacts
     ):
         raise ValueError("Incompatible execution environments or thread settings")
+    require_distinct_runs([run for trial in runs for run in trial])
+    if any(reports(run)[0].config.chunking == "section" for run in runs[0]):
+        sections = {
+            a.metadata.manifest.sections_sha256 for a in artifacts if isinstance(a, Artifact)
+        }
+        if len(sections) != 1:
+            raise ValueError("Cannot aggregate trials with different section boundaries")
     groups = zip(*runs, strict=True)
     return {
         "trials": len(artifacts),

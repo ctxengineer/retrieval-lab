@@ -270,9 +270,7 @@ def run_prepared(
         result = benchmark(documents, questions, config, experiment.strategies, progress)
         elapsed, cpu_s = perf_counter() - start, process_time() - cpu
         reports = result.reports if isinstance(result, Comparison) else [result]
-        embeddings = [
-            r.performance.embeddings for r in reports if r.performance and r.performance.embeddings
-        ]
+        embeddings = [r.performance.embeddings for r in reports if r.performance.embeddings]
         # Source indexes are shared, query embeddings are computed per pipeline.
         tokens = sum(e.query_tokens for e in embeddings)
         if embeddings:

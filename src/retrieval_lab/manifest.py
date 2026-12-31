@@ -72,7 +72,7 @@ def fingerprint(records: Sequence[BaseModel]) -> str:
 
 
 def section_fingerprint(ordered: list[Document]) -> str:
-    """Section boundaries are omitted from the legacy corpus hash."""
+    """Track heading changes separately from normalized document text."""
     sections = hashlib.sha256()
     for doc in ordered:
         sections.update(f"{doc.id!r} {doc.section_starts}\n".encode())

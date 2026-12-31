@@ -53,11 +53,10 @@ reports = Table(
     Column("payload", JSON, nullable=False),
 )
 # Keep history lookups independent of the potentially large per-query payloads.
-# Existing databases reserve report 1 for their last pre-history benchmark.
 runs = Table(
     "lab_runs",
     metadata,
-    Column("report_id", Integer, Identity(start=2), primary_key=True),
+    Column("report_id", Integer, Identity(), primary_key=True),
     Column("run_id", Text, unique=True, nullable=False),
     Column("name", Text, nullable=False),
     Column("summary", JSON, nullable=False),
@@ -72,31 +71,6 @@ pending = Table(
     Column("completed", Integer, nullable=False),
     Column("payload", JSON, nullable=False),
 )
-
-
-def _register_legacy_report(connection: Connection) -> None:
-    missing = ~select(runs.c.report_id).where(runs.c.report_id == 1).exists()
-    payload = connection.scalar(select(reports.c.payload).where(reports.c.id == 1, missing))
-    if payload is None:
-        return
-    old = TypeAdapter(Report | Comparison).validate_python(payload)
-    items = old.reports if isinstance(old, Comparison) else [old]
-    header = RunSummary(
-        id="legacy",
-        name="legacy",
-        created_at=items[0].created_at,
-        strategies=[r.strategy for r in items],
-        config=items[0].config,
-    )
-    connection.execute(
-        runs.insert().values(
-            report_id=1,
-            run_id=header.id,
-            name=header.name,
-            summary=header.model_dump(mode="json"),
-            current=True,
-        )
-    )
 
 
 def database_url(variable: str = "RETRIEVAL_LAB_DATABASE_URL") -> URL:
@@ -129,7 +103,6 @@ def workspace() -> Generator[Connection]:
     with session() as connection, connection.begin():
         for table in metadata.sorted_tables:
             connection.execute(CreateTable(table, if_not_exists=True))
-        _register_legacy_report(connection)
         yield connection
 
 

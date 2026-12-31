@@ -8,6 +8,7 @@ from retrieval_lab.artifacts import (
     IndexArtifact,
     Metadata,
     Procedure,
+    RetrievalMetadata,
     load_artifact,
     load_results,
 )
@@ -36,6 +37,7 @@ __all__ = [
     "IndexResult",
     "Metadata",
     "Procedure",
+    "RetrievalMetadata",
     "Thresholds",
     "check",
     "compare",

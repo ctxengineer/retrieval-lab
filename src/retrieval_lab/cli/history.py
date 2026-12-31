@@ -23,18 +23,16 @@ def history(
     json: bool = False,
     workspace: Annotated[
         bool,
-        typer.Option(
-            "--workspace", help="Read legacy PostgreSQL runs instead of offline artifacts."
-        ),
+        typer.Option("--workspace", help="Read PostgreSQL runs instead of offline artifacts."),
     ] = False,
     output_format: FormatOption = OutputFormat.terminal,
 ) -> None:
-    """List offline artifact references. Use --workspace for legacy PostgreSQL history."""
+    """List offline artifact references. Use --workspace for PostgreSQL history."""
     if not workspace:
         items = [
             dict(
                 summary(path, a),
-                created_at=a.metadata.created_at.isoformat() if a.metadata.created_at else "",
+                created_at=a.metadata.created_at.isoformat(),
             )
             for path, a in artifact_store.history(experiment)
             if a.procedure_id.startswith(procedure)

@@ -13,7 +13,7 @@ from retrieval_lab.experiments import Procedure
 from retrieval_lab.exports import Result as Run
 from retrieval_lab.indexing import IndexProcedure, IndexResult
 from retrieval_lab.manifest import DatasetManifest
-from retrieval_lab.models import Comparison, Environment, Report, RunSummary
+from retrieval_lab.models import Comparison, Digest, Environment, Report, RunSummary
 
 ExecutionId = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 
@@ -38,33 +38,38 @@ class Result(Record):
 
 
 class Metadata(Record):
-    created_at: datetime | None
-    environment: Environment | None
-    source_sha256: str | None = None
-    manifest: DatasetManifest | None = None
+    created_at: datetime
+    environment: Environment
+    threads: dict[str, str]
+
+
+class RetrievalMetadata(Metadata):
+    manifest: DatasetManifest
+    source_sha256: Digest | None = None
     omitted_queries: int | None = Field(default=None, gt=0)
-    threads: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def verify_summary(self) -> Self:
+        if (self.source_sha256 is None) != (self.omitted_queries is None):
+            raise ValueError("Published summaries require a source digest and omitted query count")
+        if self.omitted_queries and self.omitted_queries != self.manifest.selected_count:
+            raise ValueError("Omitted query count differs from the manifest")
+        return self
 
 
-class Execution[Spec: BaseModel, Data: BaseModel](Record):
-    schema_version: Literal[1]
+class Execution[Spec: BaseModel, Data: BaseModel, Meta: Metadata](Record):
+    schema_version: Literal[2]
     id: ExecutionId
     parent_id: ExecutionId | None = None
     procedure_id: str
     procedure: Spec
     result: Data
-    metadata: Metadata
+    metadata: Meta
 
     @model_validator(mode="after")
     def verify(self) -> Self:
         if self.procedure_id != procedure_id(self.procedure):
             raise ValueError("Procedure fingerprint mismatch")
-        if not self.metadata.source_sha256 and (
-            self.metadata.environment is None
-            or self.metadata.created_at is None
-            or self.metadata.omitted_queries
-        ):
-            raise ValueError("New executions require a timestamp, environment and complete results")
         if self.parent_id == self.id:
             raise ValueError("An artifact cannot be its own parent")
         return self
@@ -74,7 +79,7 @@ class Execution[Spec: BaseModel, Data: BaseModel](Record):
         return f"@{self.id[:8]}"
 
 
-class RetrievalExecution[Data: BaseModel](Execution[Procedure, Data]):
+class RetrievalExecution[Data: BaseModel](Execution[Procedure, Data, RetrievalMetadata]):
     parent_configuration: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
@@ -91,14 +96,14 @@ class Artifact(RetrievalExecution[Result]):
         for config, run in zip(configs, self.result.runs, strict=True):
             rows = reports(run)
             data = self.metadata.manifest
-            if data and (
+            if (
                 data.dataset != self.procedure.dataset
                 or data.documents != self.procedure.documents
                 or any(
                     r.corpus_sha256 != data.corpus_sha256
                     or r.dataset_sha256 != data.dataset_sha256
                     or r.document_count != data.document_count
-                    or len(r.queries) != data.selected_count
+                    or len(r.queries) + (self.metadata.omitted_queries or 0) != data.selected_count
                     for r in rows
                 )
             ):
@@ -107,6 +112,7 @@ class Artifact(RetrievalExecution[Result]):
                 raise ValueError("Inconsistent query detail for this artifact")
             if (
                 run.run is None
+                or run.run.environment != self.metadata.environment
                 or run.run.config != config
                 or run.run.strategies != self.procedure.strategies
                 or run.run.query_limit != self.procedure.query_limit
@@ -117,7 +123,7 @@ class Artifact(RetrievalExecution[Result]):
         return self
 
 
-class IndexArtifact(Execution[IndexProcedure, IndexResult]):
+class IndexArtifact(Execution[IndexProcedure, IndexResult, Metadata]):
     @model_validator(mode="after")
     def verify_measurements(self) -> Self:
         p = self.procedure
@@ -173,7 +179,7 @@ def load_results(path: Path) -> list[Run]:
 
 
 def load_with_ref(path: Path) -> tuple[str | None, list[Run]]:
-    """Accept versioned artifacts, original single reports, comparisons and sweep arrays."""
+    """Read an execution artifact or a JSON export produced by report."""
     data = path.read_bytes()
     if data.lstrip().startswith(b"["):
         return None, TypeAdapter(Annotated[list[Run], Field(min_length=1)]).validate_json(data)

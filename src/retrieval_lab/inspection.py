@@ -34,9 +34,7 @@ def lookup(selection: Selection, source: Path | None = None) -> dict[str, Docume
     expected = reports(artifact.result.runs[0])[0].corpus_sha256
     ordered = sorted(docs, key=lambda d: d.id)
     data = artifact.metadata.manifest
-    if fingerprint(ordered) != expected or (
-        data and section_fingerprint(ordered) != data.sections_sha256
-    ):
+    if fingerprint(ordered) != expected or (section_fingerprint(ordered) != data.sections_sha256):
         raise ValueError("Corpus fingerprint differs. Supply the original inputs with --documents.")
     return {doc.id: doc for doc in docs}
 

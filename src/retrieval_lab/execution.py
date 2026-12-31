@@ -98,8 +98,6 @@ def resume_execution(identifier: str, progress: Progress) -> tuple[Path, Artifac
     if checkpoint.state == "ready_to_publish":
         return checkpoint.experiment, checkpoint.publish(runs)
     environment = environment_info()
-    if checkpoint.environment.code_sha256 is None:
-        raise ArtifactError("Checkpoint lacks a source fingerprint. Start a new run.")
     if environment.code_sha256 != checkpoint.environment.code_sha256:
         raise ArtifactError("Execution code changed. Restore the original code or start a new run.")
     if environment != checkpoint.environment or _threads() != checkpoint.threads:
@@ -142,7 +140,7 @@ def execute_index(
     )
     artifact = IndexArtifact(
         id=uuid4().hex,
-        schema_version=1,
+        schema_version=2,
         procedure=procedure,
         procedure_id=procedure_id(procedure),
         parent_id=parent.id if parent else None,

@@ -139,13 +139,13 @@ class Environment(BaseModel):
     logical_cpus: int | None
     python: str
     versions: dict[str, str]
-    code_sha256: Digest | None = None
+    code_sha256: Digest
     git_commit: str | None = None
     git_dirty: bool | None = None
 
 
 class RunInfo(RunSummary):
-    environment: Environment | None = None
+    environment: Environment
     dataset: str | None = None
     query_limit: int | None = None
     sampling_seed: int | None = None
@@ -180,7 +180,7 @@ class Performance(Latency):
     index_ms: float
     embeddings: EmbeddingStats | None = None
     reranker: ModelStats | None = None
-    stages: dict[str, Latency] = Field(default_factory=dict)
+    stages: dict[str, Latency] = Field(min_length=1)
 
 
 class StageRank(BaseModel):
@@ -191,12 +191,12 @@ class StageRank(BaseModel):
 
 
 class QueryResult(BaseModel):
-    relevant_stages: dict[str, dict[str, StageRank]] | None = None
+    relevant_stages: dict[str, dict[str, StageRank]]
     question: Question
     hits: list[SearchResult]
     metrics: Metrics
-    latency_ms: float | None = None
-    stage_ms: dict[str, float] = Field(default_factory=dict)
+    latency_ms: float = Field(ge=0, allow_inf_nan=False)
+    stage_ms: dict[str, float] = Field(min_length=1)
 
 
 class Report(BaseModel):
@@ -210,8 +210,8 @@ class Report(BaseModel):
     chunk_count: int
     metrics: Metrics
     queries: list[QueryResult]
-    performance: Performance | None = None
-    confidence_95: dict[str, Interval] | None = None
+    performance: Performance
+    confidence_95: dict[str, Interval]
     run: RunInfo | None = None
 
 

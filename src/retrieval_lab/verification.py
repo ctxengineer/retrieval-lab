@@ -6,8 +6,9 @@ from typing import TypedDict
 from pydantic import BaseModel, Field
 
 from retrieval_lab.artifact_store import Selection
-from retrieval_lab.artifacts import reports
+from retrieval_lab.artifacts import Artifact, reports
 from retrieval_lab.models import Report, Strategy
+from retrieval_lab.statistics import require_distinct_runs, validate_metrics
 
 
 class Change(BaseModel):
@@ -30,7 +31,7 @@ class Verification(BaseModel):
     baseline: str
     candidate: str
     procedure_match: bool
-    raw_inputs_match: bool | None
+    raw_inputs_match: bool
     environment_match: bool
     configuration_match: bool = True
     inputs_match: bool = True
@@ -54,6 +55,8 @@ class Verification(BaseModel):
 
 
 def _compare_report(result: Verification, number: int, a: Report, b: Report, limit: int) -> None:
+    validate_metrics(a)
+    validate_metrics(b)
     result.configuration_match &= a.config == b.config
     result.inputs_match &= (a.dataset_sha256, a.corpus_sha256, a.document_count) == (
         b.dataset_sha256,
@@ -164,10 +167,12 @@ def verify(
     """Compare like configurations. Score differences are aligned by document, never rank."""
     if not isfinite(score_tolerance) or score_tolerance < 0 or limit < 1:
         raise ValueError("Use a finite nonnegative score tolerance and a positive limit")
+    if not isinstance(original.artifact, Artifact) or not isinstance(replay.artifact, Artifact):
+        raise ValueError("Verification requires retrieval artifacts")
+    if original.artifact.id == replay.artifact.id:
+        raise ValueError("Verification requires distinct executions")
     first, second = original.artifact.metadata, replay.artifact.metadata
-    raw = None
-    if first.manifest and second.manifest:
-        raw = first.manifest.raw_sha256 == second.manifest.raw_sha256
+    raw = first.manifest.raw_sha256 == second.manifest.raw_sha256
     result = Verification(
         baseline=original.ref,
         candidate=replay.ref,
@@ -178,10 +183,10 @@ def verify(
         score_tolerance=score_tolerance,
         metrics_only=metrics_only,
     )
-    if first.manifest and second.manifest:
-        result.inputs_match = first.manifest.sections_sha256 == second.manifest.sections_sha256
+    result.inputs_match = first.manifest.sections_sha256 == second.manifest.sections_sha256
     before = original.runs(require_queries=True)
     after = replay.runs(require_queries=True)
+    require_distinct_runs([*before, *after])
     if len(before) != len(after):
         raise ValueError("Different sweep sizes. Select one configuration from each with #N.")
     for number, (left, right) in enumerate(zip(before, after, strict=True), 1):
@@ -200,6 +205,6 @@ def verify(
         and result.evaluated > 0
     )
     result.passed = quality and (
-        metrics_only or (result.procedure_match and raw is not False and not result.changed_queries)
+        metrics_only or (result.procedure_match and raw and not result.changed_queries)
     )
     return result

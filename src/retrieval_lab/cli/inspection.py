@@ -109,10 +109,10 @@ def inspect_query(
             (row.strategy, q)
             for row in rows
             for q in row.queries
-            if (not misses or q.metrics.recall == 0) and (not slowest or q.latency_ms is not None)
+            if not misses or q.metrics.recall == 0
         ]
         if slowest:
-            pairs.sort(key=lambda pair: pair[1].latency_ms or 0, reverse=True)
+            pairs.sort(key=lambda pair: pair[1].latency_ms, reverse=True)
         page = paginate(pairs, slowest or limit, offset, all_rows, count)
         emit(
             page.payload()
