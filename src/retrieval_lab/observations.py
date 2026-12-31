@@ -8,8 +8,8 @@ from rich.table import Table
 from retrieval_lab.artifact_store import Selection
 from retrieval_lab.artifacts import AnyArtifact, Artifact, IndexArtifact, reports
 from retrieval_lab.exports import Result
-from retrieval_lab.inspection import snippets
-from retrieval_lab.models import BenchmarkConfig, Document, QueryResult
+from retrieval_lab.inspection import SnippetSource, snippets
+from retrieval_lab.models import QueryResult
 from retrieval_lab.statistics import QueryDifference
 
 
@@ -205,11 +205,11 @@ def query_change(
     right: str | None,
     *,
     detail: bool,
-    docs: dict[str, Document] | None,
-    configs: tuple[BenchmarkConfig, BenchmarkConfig],
+    baseline_source: SnippetSource | None,
+    candidate_source: SnippetSource | None,
 ) -> dict[str, object]:
     def side(
-        ref: str | None, strategy: str, row: QueryResult, config: BenchmarkConfig
+        ref: str | None, strategy: str, row: QueryResult, source: SnippetSource | None
     ) -> dict[str, object]:
         result: dict[str, object] = {
             "ref": ref,
@@ -229,14 +229,14 @@ def query_change(
                 ),
                 latency_ms=row.latency_ms,
             )
-        if docs is not None:
-            result["snippets"] = snippets(row, config, docs)
+        if source is not None:
+            result["snippets"] = snippets(row, *source)
         return result
 
     item: dict[str, object] = {
         "query": change.before.question.id,
-        "baseline": side(left, change.baseline_strategy, change.before, configs[0]),
-        "candidate": side(right, change.candidate_strategy, change.after, configs[1]),
+        "baseline": side(left, change.baseline_strategy, change.before, baseline_source),
+        "candidate": side(right, change.candidate_strategy, change.after, candidate_source),
         "delta": change.delta.model_dump(),
     }
     if detail:

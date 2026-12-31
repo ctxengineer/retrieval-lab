@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from retrieval_lab.experiments import Procedure
 from retrieval_lab.indexing import IndexProcedure
-from retrieval_lab.models import BenchmarkConfig
+from retrieval_lab.models import BenchmarkParameters
 
 
 class Parameter(NamedTuple):
@@ -105,7 +105,7 @@ def describe(name: str) -> dict[str, object]:
     field = models[0].model_fields[key]
     schema = models[0].model_json_schema()["properties"][key]
     flag = key.replace("_", "-")
-    sweepable = key in BenchmarkConfig.model_fields
+    sweepable = key in BenchmarkParameters.model_fields
     value = info.example.split(",")[0] if sweepable else info.example
     example = value if key == "dataset" else f"--{flag} {value}".rstrip()
     result: dict[str, object] = {

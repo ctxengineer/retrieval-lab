@@ -5,7 +5,7 @@ import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from math import ceil, log2
-from statistics import fmean, median
+from statistics import median
 from time import perf_counter
 
 from pydantic import BaseModel
@@ -26,7 +26,7 @@ from retrieval_lab.models import (
 )
 from retrieval_lab.pipeline import Pipeline
 from retrieval_lab.progress import Progress, silent
-from retrieval_lab.statistics import confidence_intervals
+from retrieval_lab.statistics import confidence_intervals, mean_metrics
 
 
 def _dcg(grades: list[int]) -> float:
@@ -131,11 +131,7 @@ def benchmark(
                     dataset_sha256=dataset_sha256,
                     document_count=len(documents),
                     chunk_count=len(chunks),
-                    metrics=Metrics(
-                        recall=fmean(result.metrics.recall for result in results),
-                        mrr=fmean(result.metrics.mrr for result in results),
-                        ndcg=fmean(result.metrics.ndcg for result in results),
-                    ),
+                    metrics=mean_metrics(results),
                     performance=Performance(
                         index_ms=prepared.index_ms,
                         p50_ms=latency.p50_ms,

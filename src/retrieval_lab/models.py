@@ -62,7 +62,9 @@ class ParameterRangeError(ConfigurationError):
         super().__init__(f"{field}={value} must be between {low} and {high}")
 
 
-class BenchmarkConfig(BaseModel):
+class BenchmarkParameters(BaseModel):
+    """Individual field constraints shared by procedures and their resolved settings."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     top_k: int = Field(default=5, gt=0)
@@ -78,6 +80,10 @@ class BenchmarkConfig(BaseModel):
     bootstrap_samples: int = Field(default=2000, ge=100)
     hourly_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     embedding_usd_per_million: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+
+class BenchmarkConfig(BenchmarkParameters):
+    """One configuration, with cross-field constraints checked after sweep expansion."""
 
     @model_validator(mode="after")
     def check_overlap(self) -> Self:

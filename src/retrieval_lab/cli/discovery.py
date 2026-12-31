@@ -6,6 +6,7 @@ import typer
 from pydantic import TypeAdapter
 
 from retrieval_lab import artifact_store, beir, parameters, sdk
+from retrieval_lab.cli.procedures import PROCEDURE_INPUT
 from retrieval_lab.command import emit
 from retrieval_lab.ingestion import DocumentRecord
 from retrieval_lab.manifest import DatasetManifest, Provenance
@@ -57,7 +58,7 @@ def schema(
             {"id": "q1", "query": "Quick sort vs merge sort", "relevance": {"70402": 1}}
         ]
     elif subject == "procedure":
-        data = TypeAdapter(sdk.Procedure | sdk.IndexProcedure).json_schema()
+        data = PROCEDURE_INPUT.json_schema()
     elif subject == "result":
         data = TypeAdapter(sdk.ArtifactResult | sdk.IndexResult).json_schema()
     else:

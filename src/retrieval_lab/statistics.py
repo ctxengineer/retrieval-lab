@@ -1,6 +1,8 @@
 """Seeded query bootstrap for aggregate scores and paired changes."""
 
 from collections.abc import Sequence
+from math import isclose
+from statistics import fmean
 
 import numpy as np
 from pydantic import BaseModel, Field
@@ -8,6 +10,29 @@ from pydantic import BaseModel, Field
 from retrieval_lab.models import Comparison, Interval, Metrics, QueryResult, Report, Strategy
 
 _METRICS = ("recall", "mrr", "ndcg")
+
+
+def mean_metrics(queries: Sequence[QueryResult]) -> Metrics:
+    if not queries:
+        raise ValueError("At least one query measurement is required")
+    return Metrics(
+        recall=fmean(q.metrics.recall for q in queries),
+        mrr=fmean(q.metrics.mrr for q in queries),
+        ndcg=fmean(q.metrics.ndcg for q in queries),
+    )
+
+
+def _validate_metrics(report: Report) -> None:
+    # A paired interval and the point estimate must describe the same observations.
+    means = mean_metrics(report.queries)
+    for metric in _METRICS:
+        saved = getattr(report.metrics, metric)
+        if not 0 <= saved <= 1 or not isclose(
+            saved, getattr(means, metric), rel_tol=0, abs_tol=1e-12
+        ):
+            raise ValueError(
+                f"{report.strategy} aggregate {metric} does not match per-query measurements"
+            )
 
 
 def confidence_intervals(
@@ -90,6 +115,8 @@ def _pairs(
             or ids != {q.question.id for q in b.queries}
         ):
             raise ValueError("Comparisons require the same unique query IDs")
+        _validate_metrics(a)
+        _validate_metrics(b)
     return pairs
 
 

@@ -25,6 +25,7 @@ from retrieval_lab.ingestion import DocumentRecord, read_inputs
 from retrieval_lab.manifest import DatasetManifest, manifest
 from retrieval_lab.models import (
     BenchmarkConfig,
+    BenchmarkParameters,
     Comparison,
     Document,
     Environment,
@@ -38,7 +39,7 @@ from retrieval_lab.progress import Progress, silent
 
 
 def _sweep_schema(schema: JsonDict) -> None:
-    fields = BenchmarkConfig.model_json_schema()["properties"]
+    fields = BenchmarkParameters.model_json_schema()["properties"]
     properties: JsonDict = {}
     for key, field in fields.items():
         # Prices are optional on the base procedure, but a sweep needs concrete values.
@@ -53,14 +54,14 @@ def _sweep_schema(schema: JsonDict) -> None:
 
 
 def validate_sweep_key(key: str) -> None:
-    fields = BenchmarkConfig.model_fields
+    fields = BenchmarkParameters.model_fields
     if key not in fields:
         matches = get_close_matches(key, fields, n=1)
         hint = f" Try {matches[0]}." if matches else ""
         raise ValueError(f"Unknown sweep parameter {key!r}.{hint} Choose from {', '.join(fields)}.")
 
 
-class Procedure(BenchmarkConfig):
+class Procedure(BenchmarkParameters):
     command: Literal["run"] = "run"
     model_config = ConfigDict(strict=True)
 
@@ -84,10 +85,10 @@ class Procedure(BenchmarkConfig):
         return self
 
     def configurations(self) -> list[BenchmarkConfig]:
-        base = self.model_dump(include=set(BenchmarkConfig.model_fields))
+        base = self.model_dump(include=set(BenchmarkParameters.model_fields))
         configs: list[BenchmarkConfig] = []
         # JSON object order is not significant. Keep sweep indices stable after a round trip.
-        keys = [key for key in BenchmarkConfig.model_fields if key in self.sweep]
+        keys = [key for key in BenchmarkParameters.model_fields if key in self.sweep]
         for values in product(*(self.sweep[key] for key in keys)):
             params = base | dict(zip(keys, values, strict=True))
             config = BenchmarkConfig.model_validate(params, strict=True)
@@ -167,6 +168,7 @@ def prepare_inputs(
     root: Path,
     expected: Report | None = None,
     *,
+    resampling: bool = False,
     cached_archive: Path | None = None,
     workspace: list[Document] | None = None,
     previous: DatasetManifest | None = None,
@@ -209,7 +211,7 @@ def prepare_inputs(
     )
     if expected and (
         data.corpus_sha256 != expected.corpus_sha256
-        or data.dataset_sha256 != expected.dataset_sha256
+        or (not resampling and data.dataset_sha256 != expected.dataset_sha256)
     ):
         raise ValueError(
             "Replay inputs changed. Start a new run for a different corpus or dataset."

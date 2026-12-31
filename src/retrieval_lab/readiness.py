@@ -12,8 +12,8 @@ from retrieval_lab import beir, storage
 from retrieval_lab.artifact_store import DEFAULT_EXPERIMENT, Selection
 from retrieval_lab.artifacts import Artifact
 from retrieval_lab.command import DATABASE_HINT, emit
-from retrieval_lab.execution import expected_report
-from retrieval_lab.experiments import Procedure, prepare_inputs, workload
+from retrieval_lab.execution import prepare_execution
+from retrieval_lab.experiments import Procedure, workload
 from retrieval_lab.indexing import IndexProcedure
 from retrieval_lab.ingestion import InvalidDataset
 from retrieval_lab.models import Document
@@ -135,14 +135,13 @@ def _inputs(
         elif not spec.documents and checks["postgresql"].status == "error":
             return
         original = parent.artifact if parent and isinstance(parent.artifact, Artifact) else None
-        expected = expected_report(spec, original, parent.number if parent else None)
-        prepared = prepare_inputs(
+        prepared = prepare_execution(
             spec,
             root,
-            expected,
+            original,
+            parent.number if parent else None,
             cached_archive=archive,
             workspace=documents,
-            previous=original.metadata.manifest if original else None,
         )
         data = prepared.manifest
         plan = workload(spec, data.selected_count)

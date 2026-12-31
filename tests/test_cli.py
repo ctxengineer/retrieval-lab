@@ -23,8 +23,13 @@ runner = CliRunner()
 
 
 @pytest.fixture(autouse=True)
-def postgres_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def isolated_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
+
+
+@pytest.fixture
+def postgres_workspace(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     url = database_url("RETRIEVAL_LAB_TEST_POSTGRES_URL")
     # A separate schema lets CLI invocations use independent connections without touching user data.
     schema = f"lab_test_{uuid4().hex}"
@@ -49,6 +54,7 @@ def cli(*args: str, exit_code: int = 0) -> Result:
     return result
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_benchmark_workflow() -> None:
     cli(*INGEST)
     comparison = json.loads(
@@ -104,6 +110,7 @@ def test_benchmark_workflow() -> None:
     assert change["warnings"] and change["candidate_cache"] == {"cached": 4, "encoded": 0}
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_chunked_retrieval(tmp_path: Path) -> None:
     # Both overlapping archive chunks outrank the two relevant documents.
     (tmp_path / "archive.md").write_text("alarm alarm alarm alarm alarm")
@@ -134,6 +141,7 @@ def test_chunked_retrieval(tmp_path: Path) -> None:
     assert report["metrics"] == pytest.approx({"recall": 0.5, "mrr": 0.5, "ndcg": 0.23981247})
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_invalid_dataset(tmp_path: Path) -> None:
     cli(*INGEST)
     saved = json.loads(cli(*BENCHMARK, "--format", "json").stdout)
@@ -144,6 +152,7 @@ def test_invalid_dataset(tmp_path: Path) -> None:
     assert json.loads(cli("report", "--format", "json").stdout) == saved
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_collection_replacement(tmp_path: Path) -> None:
     cli(*INGEST)
     saved = json.loads(cli(*BENCHMARK, "--format", "json").stdout)
@@ -165,11 +174,13 @@ def test_collection_replacement(tmp_path: Path) -> None:
     assert "same corpus" in mismatch.stderr
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_empty_workspace() -> None:
     assert "retrieval-lab ingest" in cli(*BENCHMARK, exit_code=1).stderr
     assert "retrieval-lab run" in cli("report", exit_code=1).stderr
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_regression_check(tmp_path: Path) -> None:
     # One-word chunks split the matching phrase, so the archive wins a tie for q1.
     (tmp_path / "archive.md").write_text("alarm details")
@@ -207,12 +218,13 @@ def test_regression_check(tmp_path: Path) -> None:
     assert "5000 ms" in cli(*check, *limits, "--max-p95-ms", "5000", "--format", "markdown").stdout
 
 
-def test_offline_report_exports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    cli(*INGEST)
+def test_offline_report_exports(tmp_path: Path) -> None:
+    baseline = EXAMPLES / "results" / "baseline.json"
+    result = json.loads(cli("report", str(baseline), "--format", "json").stdout)
     name = "=trial,</script><script>alert(1)</script>"
-    cli(*BENCHMARK, "--name", name, "--format", "json", "-o", "run.json")
-    monkeypatch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
+    result["run"]["name"] = name
     source = tmp_path / "run.json"
+    source.write_text(json.dumps(result))
     report = ["report", "--run", str(source)]
     cli(*report, "--format", "html", "--title", "Trial", "-o", "report.html")
     page = BeautifulSoup((tmp_path / "report.html").read_text(), "html.parser")
@@ -220,17 +232,18 @@ def test_offline_report_exports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     data = page.select_one("script#data")
     assert data and data.string
     payload = json.loads(data.string)
-    result = json.loads(source.read_bytes())
     assert json.loads(payload["json"]) == result
     assert payload["markdown"] == sdk.export(sdk.load(source), "markdown", title="Trial")
-    assert "Recall@5" in payload["markdown"]
-    (row,) = csv.DictReader(cli(*report, "--format", "csv").stdout.splitlines())
-    assert row["ref"] == ""
-    assert row["run_name"] == "'" + name
-    assert float(row["recall"]) == result["metrics"]["recall"]
+    assert "Recall@2" in payload["markdown"]
+    rows = csv.DictReader(cli(*report, "--format", "csv").stdout.splitlines())
+    for row, strategy in zip(rows, result["reports"], strict=True):
+        assert row["ref"] == ""
+        assert row["run_name"] == "'" + name
+        assert float(row["recall"]) == strategy["metrics"]["recall"]
     cli(*report, "--format", "html", "-o", "run.json", exit_code=2)
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_new_experiment() -> None:
     directory = Path("experiments/my-study")
     cli("init", str(directory))
@@ -244,7 +257,22 @@ def test_new_experiment() -> None:
     cli("report", info["ref"], "--format", "json", "-o", str(output), exit_code=2)
     assert output.read_bytes() == original
 
+    # The baseline keeps its directory source even when a JSONL corpus is added later.
+    output.rename(directory / "results/baseline.json")
+    alternate = directory / "documents.jsonl"
+    alternate.write_text('{"id":"controller","text":"Alternate manual"}')
+    for expected, options in (
+        ("documents", ()),
+        ("documents.jsonl", ("--documents", str(alternate))),
+    ):
+        args = [str(directory), *options, "--json"]
+        manifest = json.loads(cli("validate", *args).stdout)["manifest"]
+        assert manifest["documents"] == expected
+        run = json.loads(cli("run", *args).stdout)
+        assert manifest["corpus_sha256"] == run["fingerprints"]["corpus_sha256"]
 
+
+@pytest.mark.usefixtures("postgres_workspace")
 def test_sweep_and_paired_comparison(tmp_path: Path) -> None:
     (tmp_path / "manual.md").write_text("# Alpha\n\nOne two. Three four.\n\n# Beta\n\nAlarm.")
     (tmp_path / "queries.jsonl").write_text(
@@ -330,6 +358,7 @@ def test_sweep_and_paired_comparison(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_budgeted_evidence_replay(tmp_path: Path) -> None:
     (tmp_path / "guide.md").write_text("alarm alarm alarm reset.\n\nAlarm reset procedure here.")
     (tmp_path / "questions.jsonl").write_text('{"id":"q","query":"alarm","relevance":{"guide":1}}')
@@ -366,6 +395,7 @@ def test_budgeted_evidence_replay(tmp_path: Path) -> None:
     assert full.assess_answer(correct=True, citations={"guide"}) == "passed"
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     directory = "experiments/manuals"
     cli("init", directory)
@@ -457,9 +487,10 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert json.loads(cli("get", "artifact", ref, "--json").stdout) == published
 
 
-def test_published_experiments_and_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_published_experiments_and_discovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.chdir(EXAMPLES.parents[1])
-    monkeypatch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
     assert "hybrid" in json.loads(cli("list", "strategies", "--json").stdout)
     assert "rrf_k" in json.loads(cli("describe", "hybrid", "--json").stdout)["description"]
     assert "warm-up" in cli("describe", "p95-ms").stdout
@@ -481,7 +512,17 @@ def test_published_experiments_and_discovery(monkeypatch: pytest.MonkeyPatch) ->
     question = json.loads(cli(*pair, "--query", "q5", "--snippets").stdout)["items"][0]
     assert "E104" in question["candidate"]["snippets"]["controllers/faults"]
     assert question["baseline"]["relevant_ranks"] == {}
-    fields = json.loads(cli("schema", "procedure").stdout)["$defs"]["Procedure"]["properties"]
+    schema = json.loads(cli("schema", "procedure").stdout)
+    assert schema["discriminator"]["propertyName"] == "command"
+    recipe = tmp_path / "procedure.json"
+    dry_run = ["run", "--procedure", str(recipe), "--dry-run", "--json"]
+    for invalid in ("{}", '{"seed":42}'):
+        recipe.write_text(invalid)
+        assert "command" in cli(*dry_run, exit_code=2).stderr
+    for raw, command in [('{"dataset":"scifact"}', "run"), ('{"command":"index"}', "index")]:
+        recipe.write_text(raw)
+        assert json.loads(cli(*dry_run).stdout)["command"] == command
+    fields = schema["$defs"]["Procedure"]["properties"]
     sweep = fields["sweep"]
     assert not sweep["additionalProperties"]
     assert sweep["properties"]["chunk_size"]["items"] == {"type": "integer", "exclusiveMinimum": 0}
@@ -491,6 +532,10 @@ def test_published_experiments_and_discovery(monkeypatch: pytest.MonkeyPatch) ->
     for key in ("chunk-size", "chunk_size"):
         plan = cli("run", "scifact", "--sweep", f"{key}=128,256", "--dry-run", "--json")
         assert json.loads(plan.stdout)["sweep"] == {"chunk_size": [128, 256]}
+    # Every swept size is greater than the overlap, even though the unused default is not.
+    plan = cli("run", "scifact", "--overlap", "300", "--sweep", "chunk-size=512,1024", "--dry-run")
+    resolved = sdk.Procedure.model_validate_json(plan.stdout).configurations()
+    assert [(c.chunk_size, c.overlap) for c in resolved] == [(512, 300), (1024, 300)]
     error = cli("run", "scifcat:train", "--dry-run", "--json", exit_code=2)
     assert "scifact:train" in json.loads(error.stderr)["error"]["message"]
     error = cli("run", "scifact", "--sweep", "chunk-siz=1,2", "--json", exit_code=2)
@@ -517,6 +562,7 @@ def test_published_experiments_and_discovery(monkeypatch: pytest.MonkeyPatch) ->
     )
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_literal_dataset_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = tmp_path / "experiments/titles"
     root.mkdir(parents=True)
@@ -563,6 +609,7 @@ def test_literal_dataset_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     cli("run", str(queries), "--preflight")
 
 
+@pytest.mark.usefixtures("postgres_workspace")
 def test_resume_interrupted_sweep(tmp_path: Path) -> None:
     root = tmp_path / "experiments" / "recovery"
     cli("init", str(root))
@@ -599,3 +646,63 @@ def test_resume_interrupted_sweep(tmp_path: Path) -> None:
     assert Report.model_validate(artifact["result"]["runs"][0]) == Report.model_validate(first)
     assert json.loads(cli("history", "--workspace", "--json").stdout)["total"] == 2
     assert not json.loads(cli("pending", "--json").stdout)
+
+
+@pytest.mark.usefixtures("postgres_workspace")
+def test_resampling_preserves_workspace_corpus(tmp_path: Path) -> None:
+    corpus = tmp_path / "documents.jsonl"
+    questions = tmp_path / "questions.jsonl"
+    corpus.write_text('{"id":"d","text":"alpha beta"}')
+    questions.write_text(
+        '{"id":"a","query":"alpha","relevance":{"d":1}}\n'
+        '{"id":"b","query":"beta","relevance":{"d":1}}'
+    )
+    cli("ingest", str(corpus))
+    start = cli("run", str(questions), "--experiment", str(tmp_path), "--json")
+    original = json.loads(start.stdout)["artifact"]
+    sampled = json.loads(cli("replay", original, "--query-limit", "1", "--json").stdout)
+    assert sampled["queries"] == 1
+
+    corpus.write_text('{"id":"d","text":"gamma"}')
+    cli("ingest", str(corpus))
+    check = cli("replay", original, "--query-limit", "1", "--preflight", "--json", exit_code=1)
+    assert "inputs changed" in json.loads(check.stdout)["checks"]["inputs"]["detail"]
+    assert "inputs changed" in cli("replay", original, "--query-limit", "1", exit_code=1).stderr
+
+    # Older artifacts have a corpus fingerprint in the report but no manifest.
+    path = Path(sampled["artifact"])
+    legacy = json.loads(path.read_bytes())
+    del legacy["metadata"]["manifest"]
+    copy = path.with_name("legacy.json")
+    copy.write_text(json.dumps(legacy))
+    assert "inputs changed" in cli("replay", str(copy), "--seed", "43", exit_code=1).stderr
+
+
+def test_inconsistent_report_cannot_pass_regression_check() -> None:
+    baseline = EXAMPLES / "results" / "baseline.json"
+    candidate = json.loads(baseline.read_bytes())["result"]["runs"][0]
+    candidate["run"]["id"] = uuid4().hex[:12]
+    # Simulate an export that retained stale aggregate scores after losing its hits.
+    for query in candidate["reports"][0]["queries"]:
+        query["hits"] = []
+        query["metrics"] = {"recall": 0, "mrr": 0, "ndcg": 0}
+    Path("candidate.json").write_text(json.dumps(candidate))
+    for command in ("compare", "check"):
+        result = cli(command, str(baseline), "candidate.json", "--json", exit_code=1)
+        assert "aggregate recall" in json.loads(result.stderr)["error"]["message"]
+
+
+@pytest.mark.usefixtures("postgres_workspace")
+def test_compare_snippets_uses_each_runs_sections(tmp_path: Path) -> None:
+    # Both versions normalize to identical text. Only one starts a section at "Alarm".
+    refs: list[str] = []
+    for name, heading in (("original", "Alarm"), ("revised", "# Alarm")):
+        root = tmp_path / name
+        cli("init", str(root))
+        (root / "documents/controller.md").write_text(f"# Manual\n\nIntro\n\n{heading}\n\nE104")
+        run = cli("run", str(root), "--chunking", "section", "--json")
+        refs.append(json.loads(run.stdout)["artifact"])
+    comparison = cli("compare", *refs, "--query", "q1", "--snippets", "--json")
+    [row] = json.loads(comparison.stdout)["items"]
+    assert row["baseline"]["snippets"]["controller"] == "Manual\nIntro\nAlarm\nE104"
+    assert row["candidate"]["snippets"]["controller"] == "Alarm\nE104"

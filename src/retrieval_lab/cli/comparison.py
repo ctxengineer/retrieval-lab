@@ -7,7 +7,6 @@ import typer
 from pydantic import TypeAdapter
 
 from retrieval_lab import artifact_store, inspection, reporting, sdk
-from retrieval_lab.artifacts import reports
 from retrieval_lab.cli.common import FormatOption, OutputFormat, single_run
 from retrieval_lab.cli.reports import check_output
 from retrieval_lab.command import emit
@@ -116,19 +115,24 @@ def compare_runs(
         if largest:
             changes.sort(key=lambda c: abs(c.delta.ndcg), reverse=True)
         page = paginate(changes, largest or limit, offset, all_rows, count)
-        docs = (
-            inspection.lookup(artifact_store.resolve(baseline, experiment), documents)
-            if snippets
-            else None
-        )
+        baseline_source = candidate_source = None
+        if snippets:
+            baseline_source = inspection.snippet_source(
+                artifact_store.resolve(baseline, experiment), documents
+            )
+            candidate_source = (
+                inspection.snippet_source(artifact_store.resolve(candidate, experiment), documents)
+                if candidate and candidate != baseline
+                else baseline_source
+            )
         items = [
             query_change(
                 c,
                 left,
                 right,
                 detail=query is not None,
-                docs=docs,
-                configs=(reports(before)[0].config, reports(after)[0].config),
+                baseline_source=baseline_source,
+                candidate_source=candidate_source,
             )
             for c in page.items
         ]

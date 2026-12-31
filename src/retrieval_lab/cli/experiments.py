@@ -9,14 +9,14 @@ from time import monotonic
 from typing import Annotated
 
 import typer
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 
 from retrieval_lab import artifact_store, beir, sdk
 from retrieval_lab.artifact_store import Selection
+from retrieval_lab.cli.procedures import PROCEDURE_INPUT, directory_procedure, override
 from retrieval_lab.command import emit, fail
 from retrieval_lab.execution import resume_execution
 from retrieval_lab.experiments import validate_sweep_key
-from retrieval_lab.ingestion import default_documents
 from retrieval_lab.models import Chunking, ParameterRangeError
 from retrieval_lab.observations import scoped_summary, show_snapshot
 from retrieval_lab.parameters import PARAMETERS
@@ -176,12 +176,12 @@ def run(
             if isinstance(original, sdk.IndexProcedure):
                 spec = sdk.IndexProcedure.model_validate(original.model_dump() | options)
             else:
-                spec = _override(original, options)
+                spec = override(original, options)
         elif procedure is not None:
             if target or options:
                 raise typer.BadParameter("Use either a complete --procedure or dataset and options")
             raw = sys.stdin.read() if str(procedure) == "-" else procedure.read_bytes()
-            spec = TypeAdapter(sdk.Procedure | sdk.IndexProcedure).validate_json(raw)
+            spec = PROCEDURE_INPUT.validate_json(raw)
         elif target:
             spec, experiment = _dataset(target, options, experiment, documents)
         else:
@@ -204,13 +204,6 @@ def run(
     except ValueError as exc:
         fail(json_output, "INVALID_CONFIGURATION", str(exc), 2)
     _perform(spec, experiment, parent, dry_run, preflight, json_output, quiet=quiet)
-
-
-def _override(original: sdk.Procedure, options: dict[str, object]) -> sdk.Procedure:
-    # An explicit value fixes that dimension instead of silently losing to a sweep.
-    if "sweep" not in options:
-        options["sweep"] = {k: v for k, v in original.sweep.items() if k not in options}
-    return sdk.Procedure.model_validate(original.model_dump() | options)
 
 
 def _validate_dataset(dataset: str, root: Path) -> None:
@@ -246,20 +239,7 @@ def _dataset(
     if experiment and experiment.resolve() != Path(target).resolve():
         raise typer.BadParameter("Directory input already sets the experiment directory")
     root = Path(target)
-    if documents:
-        options["documents"] = os.path.relpath(documents, root)
-    baseline = root / "results" / "baseline.json"
-    if baseline.is_file():
-        record = sdk.load_artifact(baseline)
-        if not isinstance(record, sdk.Artifact):
-            raise ValueError("Expected a retrieval baseline")
-        return _override(record.procedure, options), root
-    defaults = {
-        "dataset": "questions.jsonl",
-        "documents": default_documents(root),
-        "name": root.resolve().name,
-    }
-    return sdk.Procedure.model_validate(defaults | options), root
+    return directory_procedure(root, options), root
 
 
 def _perform(

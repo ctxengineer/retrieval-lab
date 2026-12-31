@@ -16,7 +16,7 @@ from retrieval_lab.experiments import (
     run_prepared,
 )
 from retrieval_lab.exports import Result as Run
-from retrieval_lab.models import Report
+from retrieval_lab.models import Document
 from retrieval_lab.progress import Progress, silent
 from retrieval_lab.recovery import Checkpoint, restore
 
@@ -32,22 +32,39 @@ def _threads() -> dict[str, str]:
     return {k: os.environ[k] for k in THREAD_VARIABLES if k in os.environ}
 
 
-def expected_report(
-    procedure: Procedure, parent: Artifact | None, parent_configuration: int | None
-) -> Report | None:
+def prepare_execution(
+    procedure: Procedure,
+    experiment: Path,
+    parent: Artifact | None,
+    parent_configuration: int | None,
+    *,
+    cached_archive: Path | None = None,
+    workspace: list[Document] | None = None,
+) -> Prepared:
+    """Apply the same replay constraints to preflight and execution."""
     if parent_configuration is not None and (
         not parent or not 1 <= parent_configuration <= len(parent.result.runs)
     ):
         raise ValueError("Invalid parent configuration")
+    expected = None
+    resampling = False
     if parent:
         previous = parent.procedure
         if (previous.dataset, previous.documents) != (procedure.dataset, procedure.documents):
             raise ValueError("Use run to change the input collection")
-        if previous.query_limit == procedure.query_limit and (
-            not previous.query_limit or previous.seed == procedure.seed
-        ):
-            return reports(parent.result.runs[(parent_configuration or 1) - 1])[0]
-    return None
+        expected = reports(parent.result.runs[(parent_configuration or 1) - 1])[0]
+        resampling = previous.query_limit != procedure.query_limit or (
+            previous.query_limit is not None and previous.seed != procedure.seed
+        )
+    return prepare_inputs(
+        procedure,
+        experiment,
+        expected,
+        resampling=resampling,
+        previous=parent.metadata.manifest if parent else None,
+        cached_archive=cached_archive,
+        workspace=workspace,
+    )
 
 
 def execute(
@@ -60,11 +77,8 @@ def execute(
 ) -> Artifact:
     """Persist one execution. Relative local inputs are relative to the experiment directory."""
     procedure.configurations()
-    expected = expected_report(procedure, parent, parent_configuration)
     progress("validating inputs", 0, 0)
-    inputs = prepare_inputs(
-        procedure, experiment, expected, previous=parent.metadata.manifest if parent else None
-    )
+    inputs = prepare_execution(procedure, experiment, parent, parent_configuration)
     checkpoint = Checkpoint(
         id=uuid4().hex,
         experiment=experiment.resolve(),

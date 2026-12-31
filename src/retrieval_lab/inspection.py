@@ -42,6 +42,14 @@ def lookup(selection: Selection, source: Path | None = None) -> dict[str, Docume
     return {doc.id: doc for doc in docs}
 
 
+type SnippetSource = tuple[BenchmarkConfig, dict[str, Document]]
+
+
+def snippet_source(selection: Selection, source: Path | None = None) -> SnippetSource:
+    """Bind a selected run's chunk settings to its verified document boundaries."""
+    return reports(selection.runs()[0])[0].config, lookup(selection, source)
+
+
 def snippets(
     row: QueryResult, config: BenchmarkConfig, docs: dict[str, Document]
 ) -> dict[str, str]:

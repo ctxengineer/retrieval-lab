@@ -7,6 +7,7 @@ from typing import Annotated
 import typer
 
 from retrieval_lab import beir, storage
+from retrieval_lab.cli.procedures import directory_procedure
 from retrieval_lab.command import emit
 from retrieval_lab.experiments import init_experiment
 from retrieval_lab.ingestion import default_documents, read_documents, read_inputs
@@ -48,17 +49,25 @@ def validate(
     json: bool = False,
 ) -> None:
     """Check a local experiment directory or questions.jsonl without PostgreSQL or models."""
-    root = target if target.is_dir() else target.parent
-    questions = root / "questions.jsonl" if target.is_dir() else target
-    corpus = documents or root / default_documents(root)
-    inputs = read_inputs(questions, corpus, limit=limit)
+    if target.is_dir():
+        root = target
+        spec = directory_procedure(root, {"documents": documents} if documents else {})
+        if spec.documents is None:
+            raise typer.BadParameter(
+                "This baseline has no local corpus. Use run DIRECTORY --preflight."
+            )
+        dataset, source = spec.dataset, spec.documents
+    else:
+        root, dataset = target.parent, target.name
+        source = os.path.relpath(documents, root) if documents else default_documents(root)
+    inputs = read_inputs(root / dataset, root / source, limit=limit)
     issues = inputs.issues
     data = None
     if not issues.total:
         data = manifest(
             root,
-            os.path.relpath(questions, root),
-            os.path.relpath(corpus, root),
+            dataset,
+            source,
             inputs.documents,
             inputs.questions,
             available=len(inputs.questions),
