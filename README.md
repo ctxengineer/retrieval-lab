@@ -24,7 +24,7 @@ change improves the system or introduces new problems?
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [Stack Overflow duplicates](experiments/stack-overflow-duplicates/README.md) | Switching from vector to hybrid search lost 68 hits and gained 11.                          | [Ranking](#-keyword-and-vector-search) · [Evaluation](#-testing-duplicate-search)                                                                |
 | [Retrieval strategies](experiments/retrieval-strategies/README.md)           | Reranking 10 candidates covered as many claims as reranking 30, in less than half the time. | [RAG failures](#-when-fusion-buries-a-match) · [Evidence](#-where-evidence-gets-lost) · [Latency](#%EF%B8%8F-search-quality-on-a-latency-budget) |
-| [Vector indexing](experiments/vector-indexing/README.md)                     | Wider HNSW searches raised recall by 3–4 percentage points and nearly halved throughput.    | [Index performance](#%EF%B8%8F-pgvector-under-load)                                                                                              |
+| [Vector indexing](experiments/vector-indexing/README.md)                     | HNSW fell to 91.5% recall on one rebuild. A wider search cleared 98% on all three.           | [Index performance](#%EF%B8%8F-pgvector-under-load)                                                                                              |
 | [Technical support](experiments/technical-support/README.md)                 | A single missed lookup can drop Recall@2 by 0.20.                                           | [Regression testing](#-replay-and-regression-checks) · [API design](#%EF%B8%8F-the-cli-and-python-sdk)                                           |
 
 [![Hybrid k=10 has the highest NDCG@5 among four SciFact configurations within a 50 ms P95 budget.](experiments/retrieval-strategies/results/preview.png)](experiments/retrieval-strategies/results/index.html)
@@ -84,13 +84,13 @@ can’t estimate false alarms on genuinely new questions.
 I benchmarked two approximate indexes in PostgreSQL with pgvector. My
 target was to recover 95% of the top ten neighbors from exact cosine search.
 With **one million synthetic vectors** and four concurrent clients,
-IVFFlat with 32 probes cut 95th-percentile latency (P95) from 967 ms to
-37.7 ms at 96% neighbor recall.
+IVFFlat with one probe cut 95th-percentile latency (P95) from 898.6 ms
+to 6.3 ms at 98.8% neighbor recall on a single build.
 
-At 100,000 vectors, HNSW with `ef_search = 40` reached 95.4–96.1%
-recall across three saved builds. Increasing it to 120 raised recall
-to 98.9–99.4% and roughly halved throughput. For a hard 95% requirement,
-I’d test both settings on repeated builds with representative queries.
+At 100,000 vectors, HNSW with `ef_search = 40` reached 97.2% recall
+on the first build but fell to 91.5% on the second rebuild. Increasing it
+to 120 delivered 98.5–99.4% across all three builds at 467–517 queries/s.
+That’s the setting I’d test first for a hard 95% requirement.
 
 [Compare index builds, query throughput and write costs](experiments/vector-indexing/README.md)
 

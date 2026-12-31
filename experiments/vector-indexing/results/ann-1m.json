@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "id": "122fd98e1fd40a18f32c63218eccb089",
+  "schema_version": 2,
+  "id": "0eebae663db24e168d5c40ebfca36a89",
   "parent_id": null,
   "procedure_id": "3268812a39a6d72e6d4939ca61384f3b7e938b65e555529ddd76c659bdeb60fc",
   "procedure": {
@@ -29,12 +29,12 @@
         "table_bytes": 1638842368,
         "index_bytes": 0,
         "added": 10000,
-        "append_s": 0.4960985419966164,
+        "append_s": 0.4681713749887422,
         "clients": 1,
         "effort": 0,
-        "qps": 1.8221652176508187,
-        "p50_ms": 554.9943125006394,
-        "p95_ms": 596.9939999995404,
+        "qps": 2.1293453099620683,
+        "p50_ms": 467.1131250070175,
+        "p95_ms": 493.0365000036545,
         "ann_recall": 1.0
       },
       {
@@ -51,12 +51,12 @@
         "table_bytes": 1638842368,
         "index_bytes": 0,
         "added": 10000,
-        "append_s": 0.4960985419966164,
+        "append_s": 0.4681713749887422,
         "clients": 4,
         "effort": 0,
-        "qps": 4.658934688377033,
-        "p50_ms": 846.206437501678,
-        "p95_ms": 967.1744170045713,
+        "qps": 5.4652324931068375,
+        "p50_ms": 716.8671455001459,
+        "p95_ms": 898.5709169937763,
         "ann_recall": 1.0
       },
       {
@@ -69,17 +69,17 @@
         "k": 10,
         "method": "ivfflat",
         "build_options": "lists = 1000",
-        "build_s": 123.93668083300145,
+        "build_s": 124.90672633401118,
         "table_bytes": 1638842368,
-        "index_bytes": 1653104640,
+        "index_bytes": 1653194752,
         "added": 10000,
-        "append_s": 1.7379044170011184,
+        "append_s": 1.7026197499944828,
         "clients": 1,
         "effort": 1,
-        "qps": 247.04317604707776,
-        "p50_ms": 3.9334795001195744,
-        "p95_ms": 5.942042000242509,
-        "ann_recall": 0.937
+        "qps": 163.89256860358705,
+        "p50_ms": 4.9581040075281635,
+        "p95_ms": 13.067209016298875,
+        "ann_recall": 0.988
       },
       {
         "postgres": "17.12 (Debian 17.12-1.pgdg13+1)",
@@ -91,17 +91,17 @@
         "k": 10,
         "method": "ivfflat",
         "build_options": "lists = 1000",
-        "build_s": 123.93668083300145,
+        "build_s": 124.90672633401118,
         "table_bytes": 1638842368,
-        "index_bytes": 1653104640,
+        "index_bytes": 1653194752,
         "added": 10000,
-        "append_s": 1.7379044170011184,
+        "append_s": 1.7026197499944828,
         "clients": 4,
         "effort": 1,
-        "qps": 1034.3663995565964,
-        "p50_ms": 3.3400624997739214,
-        "p95_ms": 5.497333004313987,
-        "ann_recall": 0.937
+        "qps": 1042.852096159464,
+        "p50_ms": 3.602479482651688,
+        "p95_ms": 6.332541001029313,
+        "ann_recall": 0.988
       },
       {
         "postgres": "17.12 (Debian 17.12-1.pgdg13+1)",
@@ -113,17 +113,17 @@
         "k": 10,
         "method": "ivfflat",
         "build_options": "lists = 1000",
-        "build_s": 123.93668083300145,
+        "build_s": 124.90672633401118,
         "table_bytes": 1638842368,
-        "index_bytes": 1653104640,
+        "index_bytes": 1653194752,
         "added": 10000,
-        "append_s": 1.7379044170011184,
+        "append_s": 1.7026197499944828,
         "clients": 1,
         "effort": 32,
-        "qps": 33.01222116921855,
-        "p50_ms": 28.885457999422215,
-        "p95_ms": 41.182833003404085,
-        "ann_recall": 0.96
+        "qps": 31.162614429572606,
+        "p50_ms": 30.533041499438696,
+        "p95_ms": 44.75729100522585,
+        "ann_recall": 0.991
       },
       {
         "postgres": "17.12 (Debian 17.12-1.pgdg13+1)",
@@ -135,25 +135,39 @@
         "k": 10,
         "method": "ivfflat",
         "build_options": "lists = 1000",
-        "build_s": 123.93668083300145,
+        "build_s": 124.90672633401118,
         "table_bytes": 1638842368,
-        "index_bytes": 1653104640,
+        "index_bytes": 1653194752,
         "added": 10000,
-        "append_s": 1.7379044170011184,
+        "append_s": 1.7026197499944828,
         "clients": 4,
         "effort": 32,
-        "qps": 118.9872224086623,
-        "p50_ms": 32.88502050054376,
-        "p95_ms": 37.65408299659612,
-        "ann_recall": 0.96
+        "qps": 121.57752311760245,
+        "p50_ms": 32.24379199673422,
+        "p95_ms": 37.660416011931375,
+        "ann_recall": 0.991
       }
     ]
   },
   "metadata": {
-    "created_at": null,
-    "environment": null,
-    "source_sha256": "122fd98e1fd40a18f32c63218eccb089323fcf7929c39c6fe6a5b234f4babc41",
-    "omitted_queries": null,
+    "created_at": "2026-12-31T12:47:15.624780Z",
+    "environment": {
+      "system": "Darwin",
+      "machine": "arm64",
+      "logical_cpus": 10,
+      "python": "3.13.18",
+      "versions": {
+        "retrieval-lab": "0.1.0",
+        "numpy": "2.5.5",
+        "bm25s": "0.3.17",
+        "torch": "2.15.0",
+        "sentence-transformers": "6.3.0",
+        "pgvector": "0.5.1"
+      },
+      "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+      "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+      "git_dirty": false
+    },
     "threads": {}
   }
 }
