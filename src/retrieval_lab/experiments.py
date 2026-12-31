@@ -22,7 +22,7 @@ from pydantic.config import JsonDict
 from retrieval_lab import beir, storage
 from retrieval_lab.evaluation import benchmark
 from retrieval_lab.ingestion import DocumentRecord, read_inputs
-from retrieval_lab.manifest import DatasetManifest, manifest
+from retrieval_lab.manifest import DatasetManifest, code_fingerprint, manifest
 from retrieval_lab.models import (
     BenchmarkConfig,
     BenchmarkParameters,
@@ -129,6 +129,7 @@ def environment_info() -> Environment:
         logical_cpus=os.cpu_count(),
         python=platform.python_version(),
         versions={key: version(key) for key in packages},
+        code_sha256=code_fingerprint(),
     )
     # Wheels need not be installed in a checkout. Never attribute a caller's repo to the package.
     root = Path(__file__).resolve().parents[2]

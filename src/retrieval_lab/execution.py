@@ -97,7 +97,12 @@ def resume_execution(identifier: str, progress: Progress) -> tuple[Path, Artifac
     checkpoint, runs = restore(identifier)
     if checkpoint.state == "ready_to_publish":
         return checkpoint.experiment, checkpoint.publish(runs)
-    if environment_info() != checkpoint.environment or _threads() != checkpoint.threads:
+    environment = environment_info()
+    if checkpoint.environment.code_sha256 is None:
+        raise ArtifactError("Checkpoint lacks a source fingerprint. Start a new run.")
+    if environment.code_sha256 != checkpoint.environment.code_sha256:
+        raise ArtifactError("Execution code changed. Restore the original code or start a new run.")
+    if environment != checkpoint.environment or _threads() != checkpoint.threads:
         raise ArtifactError("Execution environment changed. Restore it or start a new run.")
     progress("validating inputs", 0, 0)
     inputs = prepare_inputs(checkpoint.procedure, checkpoint.experiment)

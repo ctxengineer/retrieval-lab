@@ -1,5 +1,6 @@
 import csv
 import json
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from uuid import uuid4
@@ -10,7 +11,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 from typer.testing import CliRunner, Result
 
-from retrieval_lab import sdk
+from retrieval_lab import manifest, sdk
 from retrieval_lab.cli import app
 from retrieval_lab.ingestion import read_documents
 from retrieval_lab.models import Report
@@ -617,7 +618,7 @@ def test_literal_dataset_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.usefixtures("postgres_workspace")
-def test_resume_interrupted_sweep(tmp_path: Path) -> None:
+def test_resume_interrupted_sweep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = tmp_path / "experiments" / "recovery"
     cli("init", str(root))
     spec = sdk.Procedure(
@@ -633,6 +634,16 @@ def test_resume_interrupted_sweep(tmp_path: Path) -> None:
     [item] = json.loads(cli("pending", "--json").stdout)
     assert (item["state"], item["completed"], item["total"]) == ("partial", 1, 2)
     first = json.loads(cli("report", "--format", "json").stdout)
+    # Simulate an in-place source edit without changing the checkout or its Git status.
+    package = shutil.copytree(Path(sdk.__file__).parent, tmp_path / "retrieval_lab")
+    monkeypatch.setattr(manifest, "__file__", str(package / "manifest.py"))
+    retriever = package / "retrieval.py"
+    original = retriever.read_bytes()
+    retriever.write_text("# different retriever")
+    assert "code changed" in cli("resume", item["id"], exit_code=1).stderr
+    assert json.loads(cli("pending", "--json").stdout) == [item]
+    retriever.write_bytes(original)
+
     document = root / "documents/controller.md"
     original = document.read_bytes()
     document.write_text("Different text")

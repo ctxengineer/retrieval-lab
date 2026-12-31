@@ -17,6 +17,7 @@ from retrieval_lab.errors import ConfigurationError
 
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Grade = Annotated[int, Field(strict=True, ge=0)]
+Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 
 class Document(BaseModel):
@@ -138,6 +139,7 @@ class Environment(BaseModel):
     logical_cpus: int | None
     python: str
     versions: dict[str, str]
+    code_sha256: Digest | None = None
     git_commit: str | None = None
     git_dirty: bool | None = None
 

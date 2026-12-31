@@ -2,16 +2,14 @@
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from retrieval_lab.ingestion import document_paths
-from retrieval_lab.models import Document, NonBlank, Question
-
-Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+from retrieval_lab.models import Digest, Document, NonBlank, Question
 
 
 class Provenance(BaseModel):
@@ -45,12 +43,18 @@ def _digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def _tree(directory: Path) -> str:
+def _tree(directory: Path, files: Iterable[Path]) -> str:
     digest = hashlib.sha256()
-    for path in sorted(document_paths(directory)):
+    for path in sorted(files):
         digest.update(path.relative_to(directory).as_posix().encode("utf-8") + b"\0")
         digest.update(bytes.fromhex(_digest(path)))
     return digest.hexdigest()
+
+
+def code_fingerprint() -> str:
+    """Identify the Python sources in both editable installs and installed wheels."""
+    package = Path(__file__).resolve().parent
+    return _tree(package, package.rglob("*.py"))
 
 
 def fingerprint(records: Sequence[BaseModel]) -> str:
@@ -97,7 +101,7 @@ def manifest(
             source = (root / documents).resolve()
             if source.is_dir():
                 kind = "directory"
-                raw["document_tree"] = _tree(source)
+                raw["document_tree"] = _tree(source, document_paths(source))
             else:
                 kind = "jsonl"
                 raw["documents"] = _digest(source)
