@@ -6,6 +6,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from math import ceil, sqrt
 from statistics import fmean, median
+from threading import Barrier
 from time import perf_counter
 from typing import Literal, Self, cast
 from uuid import uuid4
@@ -119,7 +120,16 @@ def search(
     timings = [0.0] * len(queries)
     hits: list[set[int]] = [set() for _ in queries]
 
-    def worker(i: int) -> None:
+    begin = 0.0
+
+    def start_clock() -> None:
+        nonlocal begin
+        begin = perf_counter()
+
+    ready = Barrier(len(clients), action=start_clock, timeout=30)
+
+    def worker(i: int) -> float:
+        ready.wait()
         for j in range(i, len(queries), len(clients)):
             query = queries[j]
             start = perf_counter()
@@ -127,10 +137,11 @@ def search(
             timings[j] = (perf_counter() - start) * 1000
             hits[j] = {cast(int, row[0]) for row in result}
 
+        return perf_counter()
+
     with ThreadPoolExecutor(max_workers=len(clients)) as pool:
-        begin = perf_counter()
-        list(pool.map(worker, range(len(clients))))
-        wall = perf_counter() - begin
+        # Exclude thread creation and collection of the finished futures from throughput.
+        wall = max(pool.map(worker, range(len(clients)))) - begin
     return {
         "clients": len(clients),
         "effort": effort,
