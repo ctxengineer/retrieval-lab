@@ -1,6 +1,7 @@
 {
-  "schema_version": 1,
-  "id": "10cfc5a9047139a7d7baf6920a36fda3",
+  "schema_version": 2,
+  "id": "26e284c3ddf84dd5892b60eaf0356429",
+  "parent_id": null,
   "procedure_id": "e2deba1a98292b69f3d8a6b15f10ecd09260705df1fd23b8c650e80559c766ea",
   "procedure": {
     "top_k": 5,
@@ -14,9 +15,13 @@
     "bm25_b": 0.75,
     "seed": 42,
     "bootstrap_samples": 2000,
+    "hourly_usd": null,
+    "embedding_usd_per_million": null,
     "command": "run",
     "name": "scifact",
     "dataset": "scifact",
+    "documents": null,
+    "query_limit": null,
     "strategies": [
       "bm25",
       "vector",
@@ -32,7 +37,7 @@
         "reports": [
           {
             "schema_version": 1,
-            "created_at": "2026-12-17T11:07:54.214117Z",
+            "created_at": "2026-12-31T13:08:07.125096Z",
             "strategy": "bm25",
             "config": {
               "top_k": 5,
@@ -45,7 +50,9 @@
               "bm25_k1": 1.5,
               "bm25_b": 0.75,
               "seed": 42,
-              "bootstrap_samples": 2000
+              "bootstrap_samples": 2000,
+              "hourly_usd": null,
+              "embedding_usd_per_million": null
             },
             "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
             "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
@@ -58,13 +65,15 @@
             },
             "queries": [],
             "performance": {
-              "p50_ms": 6.812395993620157,
-              "p95_ms": 9.345583152025938,
-              "index_ms": 614.9228748399764,
+              "p50_ms": 0.4958125064149499,
+              "p95_ms": 0.5765840178355575,
+              "index_ms": 559.3648329959251,
+              "embeddings": null,
+              "reranker": null,
               "stages": {
                 "bm25": {
-                  "p50_ms": 6.808375008404255,
-                  "p95_ms": 9.33750020340085
+                  "p50_ms": 0.49506250070407987,
+                  "p95_ms": 0.5744580121245235
                 }
               }
             },
@@ -81,11 +90,12 @@
                 "low": 0.5646151292012079,
                 "high": 0.6610502396094702
               }
-            }
+            },
+            "run": null
           },
           {
             "schema_version": 1,
-            "created_at": "2026-12-17T11:08:01.250440Z",
+            "created_at": "2026-12-31T13:08:21.584479Z",
             "strategy": "vector",
             "config": {
               "top_k": 5,
@@ -98,7 +108,9 @@
               "bm25_k1": 1.5,
               "bm25_b": 0.75,
               "seed": 42,
-              "bootstrap_samples": 2000
+              "bootstrap_samples": 2000,
+              "hourly_usd": null,
+              "embedding_usd_per_million": null
             },
             "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
             "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
@@ -111,23 +123,24 @@
             },
             "queries": [],
             "performance": {
-              "p50_ms": 22.63591659720987,
-              "p95_ms": 26.482250075787306,
-              "index_ms": 158.77691702917218,
+              "p50_ms": 47.761812500539236,
+              "p95_ms": 52.11074999533594,
+              "index_ms": 147.00083297793753,
               "embeddings": {
                 "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
                 "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
                 "device": "cpu",
-                "load_ms": 3753.8356671575457,
+                "load_ms": 3220.2660829934757,
                 "encoded": 0,
                 "cached": 6660,
                 "index_tokens": 0,
                 "query_tokens": 6868
               },
+              "reranker": null,
               "stages": {
                 "vector": {
-                  "p50_ms": 22.630520979873836,
-                  "p95_ms": 26.4787501655519
+                  "p50_ms": 47.75416701158974,
+                  "p95_ms": 52.10470801102929
                 }
               }
             },
@@ -144,11 +157,12 @@
                 "low": 0.47461307777480444,
                 "high": 0.5778998898874529
               }
-            }
+            },
+            "run": null
           },
           {
             "schema_version": 1,
-            "created_at": "2026-12-17T11:08:11.463215Z",
+            "created_at": "2026-12-31T13:08:36.081156Z",
             "strategy": "hybrid",
             "config": {
               "top_k": 5,
@@ -161,7 +175,9 @@
               "bm25_k1": 1.5,
               "bm25_b": 0.75,
               "seed": 42,
-              "bootstrap_samples": 2000
+              "bootstrap_samples": 2000,
+              "hourly_usd": null,
+              "embedding_usd_per_million": null
             },
             "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
             "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
@@ -174,31 +190,32 @@
             },
             "queries": [],
             "performance": {
-              "p50_ms": 30.319853918626904,
-              "p95_ms": 39.02229084633291,
-              "index_ms": 773.6997918691486,
+              "p50_ms": 47.68208299356047,
+              "p95_ms": 52.30279199895449,
+              "index_ms": 706.3656659738626,
               "embeddings": {
                 "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
                 "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
                 "device": "cpu",
-                "load_ms": 3753.8356671575457,
+                "load_ms": 3220.2660829934757,
                 "encoded": 0,
                 "cached": 6660,
                 "index_tokens": 0,
                 "query_tokens": 6868
               },
+              "reranker": null,
               "stages": {
                 "bm25": {
-                  "p50_ms": 7.239666534587741,
-                  "p95_ms": 8.844375144690275
+                  "p50_ms": 0.6841870053904131,
+                  "p95_ms": 1.79312500404194
                 },
                 "vector": {
-                  "p50_ms": 22.788791451603174,
-                  "p95_ms": 25.784833123907447
+                  "p50_ms": 46.06568699819036,
+                  "p95_ms": 50.37754200748168
                 },
                 "fusion": {
-                  "p50_ms": 0.1998544903472066,
-                  "p95_ms": 0.24283304810523987
+                  "p50_ms": 0.5339999916031957,
+                  "p95_ms": 1.3546670088544488
                 }
               }
             },
@@ -215,11 +232,12 @@
                 "low": 0.5544052817501227,
                 "high": 0.6549117510417629
               }
-            }
+            },
+            "run": null
           },
           {
             "schema_version": 1,
-            "created_at": "2026-12-17T11:11:09.003306Z",
+            "created_at": "2026-12-31T13:11:20.534862Z",
             "strategy": "rerank",
             "config": {
               "top_k": 5,
@@ -232,7 +250,9 @@
               "bm25_k1": 1.5,
               "bm25_b": 0.75,
               "seed": 42,
-              "bootstrap_samples": 2000
+              "bootstrap_samples": 2000,
+              "hourly_usd": null,
+              "embedding_usd_per_million": null
             },
             "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
             "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
@@ -245,14 +265,14 @@
             },
             "queries": [],
             "performance": {
-              "p50_ms": 589.963479549624,
-              "p95_ms": 661.1123750917614,
-              "index_ms": 773.6997918691486,
+              "p50_ms": 556.0749790020054,
+              "p95_ms": 584.1386250103824,
+              "index_ms": 706.3656659738626,
               "embeddings": {
                 "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
                 "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
                 "device": "cpu",
-                "load_ms": 3753.8356671575457,
+                "load_ms": 3220.2660829934757,
                 "encoded": 0,
                 "cached": 6660,
                 "index_tokens": 0,
@@ -262,24 +282,24 @@
                 "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
                 "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
                 "device": "cpu",
-                "load_ms": 41.85491683892906
+                "load_ms": 47.30520801967941
               },
               "stages": {
                 "bm25": {
-                  "p50_ms": 7.213749457150698,
-                  "p95_ms": 9.428875055164099
+                  "p50_ms": 0.6168539839563891,
+                  "p95_ms": 0.7037920004222542
                 },
                 "vector": {
-                  "p50_ms": 35.720353946089745,
-                  "p95_ms": 51.870709052309394
+                  "p50_ms": 57.842479000100866,
+                  "p95_ms": 65.81699999514967
                 },
                 "fusion": {
-                  "p50_ms": 0.20506244618445635,
-                  "p95_ms": 0.24954206310212612
+                  "p50_ms": 0.2195624983869493,
+                  "p95_ms": 0.26274999254383147
                 },
                 "rerank": {
-                  "p50_ms": 541.7102710343897,
-                  "p95_ms": 604.4117920100689
+                  "p50_ms": 500.8796670008451,
+                  "p95_ms": 524.1784590180032
                 }
               }
             },
@@ -296,13 +316,14 @@
                 "low": 0.6233989984898969,
                 "high": 0.7143253845355921
               }
-            }
+            },
+            "run": null
           }
         ],
         "run": {
-          "id": "0cbedbfeb884",
+          "id": "36018449cf11",
           "name": "scifact",
-          "created_at": "2026-12-17T11:07:46.251278Z",
+          "created_at": "2026-12-31T13:08:02.781636Z",
           "strategies": [
             "bm25",
             "vector",
@@ -320,7 +341,9 @@
             "bm25_k1": 1.5,
             "bm25_b": 0.75,
             "seed": 42,
-            "bootstrap_samples": 2000
+            "bootstrap_samples": 2000,
+            "hourly_usd": null,
+            "embedding_usd_per_million": null
           },
           "environment": {
             "system": "Darwin",
@@ -335,20 +358,25 @@
               "sentence-transformers": "6.3.0",
               "pgvector": "0.5.1"
             },
-            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-            "git_dirty": true
+            "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+            "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+            "git_dirty": false
           },
           "dataset": "scifact",
-          "elapsed_s": 202.7536783751566,
-          "cpu_s": 628.351136,
-          "process_peak_rss_mib": 1074.65625,
-          "embedding_tokens": 20604
+          "query_limit": null,
+          "sampling_seed": null,
+          "elapsed_s": 197.7667532080086,
+          "cpu_s": 592.605041,
+          "process_peak_rss_mib": 1452.015625,
+          "embedding_tokens": 20604,
+          "compute_usd": null,
+          "embedding_usd": null
         }
       }
     ]
   },
   "metadata": {
-    "created_at": "2026-12-17T11:07:46.251278Z",
+    "created_at": "2026-12-31T13:08:02.781636Z",
     "environment": {
       "system": "Darwin",
       "machine": "arm64",
@@ -362,16 +390,33 @@
         "sentence-transformers": "6.3.0",
         "pgvector": "0.5.1"
       },
-      "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-      "git_dirty": true
+      "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+      "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+      "git_dirty": false
     },
-    "source_sha256": "10cfc5a9047139a7d7baf6920a36fda3c7a598c3888fd391c134e6560ab00ef9",
-    "omitted_queries": 300,
     "threads": {
       "OMP_NUM_THREADS": "6",
       "MKL_NUM_THREADS": "6",
       "OPENBLAS_NUM_THREADS": "1",
       "TOKENIZERS_PARALLELISM": "false"
-    }
-  }
+    },
+    "manifest": {
+      "kind": "beir",
+      "documents": null,
+      "dataset": "scifact",
+      "document_count": 5183,
+      "question_count": 300,
+      "selected_count": 300,
+      "raw_sha256": {
+        "archive": "536e14446a0ba56ed1398ab1055f39fe852686ecad24a6306c80c490fa8e0165"
+      },
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
+      "sections_sha256": "076381c9e9d13912be29c93c1a3632fd6e834dba15dc1aeaaf3e641f9e0787b5",
+      "provenance": null
+    },
+    "source_sha256": "5b4c6feb6ff2888d6dd10195444cf241758c4a11189080681172af6ce7272203",
+    "omitted_queries": 300
+  },
+  "parent_configuration": null
 }

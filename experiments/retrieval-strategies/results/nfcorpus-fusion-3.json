@@ -1,6 +1,7 @@
 {
-  "schema_version": 1,
-  "id": "ee83dcc90d21b23835a439cec5bffc0a",
+  "schema_version": 2,
+  "id": "422c893356c347e6b3e89cc5fd84bf29",
+  "parent_id": null,
   "procedure_id": "515b927ec2b8467b2e78b82ce7100dff04bf97707cd497f47af7f8f7426c3dc8",
   "procedure": {
     "top_k": 5,
@@ -14,9 +15,13 @@
     "bm25_b": 0.75,
     "seed": 42,
     "bootstrap_samples": 2000,
+    "hourly_usd": null,
+    "embedding_usd_per_million": null,
     "command": "run",
     "name": "nfcorpus-k10",
     "dataset": "nfcorpus",
+    "documents": null,
+    "query_limit": null,
     "strategies": [
       "hybrid"
     ],
@@ -26,7 +31,7 @@
     "runs": [
       {
         "schema_version": 1,
-        "created_at": "2026-12-17T11:40:27.320273Z",
+        "created_at": "2026-12-31T13:31:30.172164Z",
         "strategy": "hybrid",
         "config": {
           "top_k": 5,
@@ -39,7 +44,9 @@
           "bm25_k1": 1.5,
           "bm25_b": 0.75,
           "seed": 42,
-          "bootstrap_samples": 2000
+          "bootstrap_samples": 2000,
+          "hourly_usd": null,
+          "embedding_usd_per_million": null
         },
         "corpus_sha256": "5df883e8629cb80dcafef3a6dc70263758a44e27325fa07f7485a521dd6da2fc",
         "dataset_sha256": "67e7731a279d377ee1c35dd2060c48b9d117e195b781f13ed05b716dec50c9a9",
@@ -52,31 +59,32 @@
         },
         "queries": [],
         "performance": {
-          "p50_ms": 25.97591606900096,
-          "p95_ms": 31.714250100776553,
-          "index_ms": 570.4419990070164,
+          "p50_ms": 49.0869999921415,
+          "p95_ms": 53.76375000923872,
+          "index_ms": 532.1044159936719,
           "embeddings": {
             "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
             "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
             "device": "cpu",
-            "load_ms": 2882.6213751453906,
+            "load_ms": 2620.882082992466,
             "encoded": 0,
             "cached": 5051,
             "index_tokens": 0,
             "query_tokens": 2273
           },
+          "reranker": null,
           "stages": {
             "bm25": {
-              "p50_ms": 0.5069170147180557,
-              "p95_ms": 5.328207975253463
+              "p50_ms": 0.38941699312999845,
+              "p95_ms": 1.1600839789025486
             },
             "vector": {
-              "p50_ms": 24.097250076010823,
-              "p95_ms": 27.446625055745244
+              "p50_ms": 47.87037498317659,
+              "p95_ms": 52.405833004741
             },
             "fusion": {
-              "p50_ms": 0.17045903950929642,
-              "p95_ms": 0.22195791825652122
+              "p50_ms": 0.5565840110648423,
+              "p95_ms": 1.547416002722457
             }
           }
         },
@@ -95,9 +103,9 @@
           }
         },
         "run": {
-          "id": "23ac48b31772",
+          "id": "750fd6f14601",
           "name": "nfcorpus-k10",
-          "created_at": "2026-12-17T11:40:14.779076Z",
+          "created_at": "2026-12-31T13:31:10.584662Z",
           "strategies": [
             "hybrid"
           ],
@@ -112,7 +120,9 @@
             "bm25_k1": 1.5,
             "bm25_b": 0.75,
             "seed": 42,
-            "bootstrap_samples": 2000
+            "bootstrap_samples": 2000,
+            "hourly_usd": null,
+            "embedding_usd_per_million": null
           },
           "environment": {
             "system": "Darwin",
@@ -127,20 +137,25 @@
               "sentence-transformers": "6.3.0",
               "pgvector": "0.5.1"
             },
-            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-            "git_dirty": true
+            "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+            "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+            "git_dirty": false
           },
           "dataset": "nfcorpus",
-          "elapsed_s": 12.555703833000734,
-          "cpu_s": 7.473283,
-          "process_peak_rss_mib": 571.921875,
-          "embedding_tokens": 2273
+          "query_limit": null,
+          "sampling_seed": null,
+          "elapsed_s": 19.603322833019774,
+          "cpu_s": 7.256132999999999,
+          "process_peak_rss_mib": 607.203125,
+          "embedding_tokens": 2273,
+          "compute_usd": null,
+          "embedding_usd": null
         }
       }
     ]
   },
   "metadata": {
-    "created_at": "2026-12-17T11:40:14.779076Z",
+    "created_at": "2026-12-31T13:31:10.584662Z",
     "environment": {
       "system": "Darwin",
       "machine": "arm64",
@@ -154,16 +169,33 @@
         "sentence-transformers": "6.3.0",
         "pgvector": "0.5.1"
       },
-      "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-      "git_dirty": true
+      "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+      "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+      "git_dirty": false
     },
-    "source_sha256": "ee83dcc90d21b23835a439cec5bffc0a0b039963eabf4888fb37898d26177868",
-    "omitted_queries": 323,
     "threads": {
       "OMP_NUM_THREADS": "6",
       "MKL_NUM_THREADS": "6",
       "OPENBLAS_NUM_THREADS": "1",
       "TOKENIZERS_PARALLELISM": "false"
-    }
-  }
+    },
+    "manifest": {
+      "kind": "beir",
+      "documents": null,
+      "dataset": "nfcorpus",
+      "document_count": 3633,
+      "question_count": 323,
+      "selected_count": 323,
+      "raw_sha256": {
+        "archive": "efe5be03f8c5b86a5870102d0599d227c8c6e2484328e68c6522560385671b0b"
+      },
+      "corpus_sha256": "5df883e8629cb80dcafef3a6dc70263758a44e27325fa07f7485a521dd6da2fc",
+      "dataset_sha256": "67e7731a279d377ee1c35dd2060c48b9d117e195b781f13ed05b716dec50c9a9",
+      "sections_sha256": "c574ec513549864690f281187aa4db1e4667f75c1c1423cf64223de44e3f4344",
+      "provenance": null
+    },
+    "source_sha256": "f680c4dc3226762e93961b1aa66e435d2ccaf4d8e377fff1969c9d4c014db2ed",
+    "omitted_queries": 323
+  },
+  "parent_configuration": null
 }

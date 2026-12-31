@@ -68,14 +68,14 @@ configuration selector.
 ```bash
 retrieval-lab list experiments
 retrieval-lab history --experiment experiments/technical-support --limit 5
-retrieval-lab snapshot @27a7d313
-retrieval-lab get procedure '@27a7d313#2'
+retrieval-lab snapshot @ef6f59a8
+retrieval-lab get procedure '@ef6f59a8#2'
 ```
 
 - **`@04681629`** identifies one execution by a unique prefix of its ID. Use
   a longer prefix if the CLI reports an ambiguous match. An artifact path
   such as `experiments/technical-support/results/baseline.json` also works.
-- **`@27a7d313#2`** selects the second configuration in a sweep. Copy the
+- **`@ef6f59a8#2`** selects the second configuration in a sweep. Copy the
   one-based reference from `snapshot`. A unique run name or run ID after
   `#` also resolves to the numbered row.
 - **`--experiment DIRECTORY`** scopes a lookup to that directory’s `results/`.

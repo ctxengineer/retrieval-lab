@@ -3,19 +3,17 @@
 **If 95% of searches must return five documents within 50 ms, is it worth
 adding vector search to BM25?**
 
-I compared five configurations across 623 questions. Tuned hybrid search
-had the best ranking quality within budget on both collections. I also
-counted how many questions had a **hit**, meaning at least one relevant
-document in the top five.
+**BM25 was the only configuration that met the 50 ms budget** on both
+collections. I tested five configurations across 623 questions. A hit
+means at least one relevant document appeared in the top five.
 
-- **SciFact — keep BM25 for latency-sensitive search.** On scientific
-  claims, hybrid search added 29.7 ms at the 95th percentile (P95) for
-  one net additional hit. The confidence interval for the ranking change
-  includes zero.
-- **NFCorpus — test hybrid search under realistic load.** On health and
-  nutrition questions, the same settings yielded 13 net additional hits.
-  The ranking improvement held up, and even the slowest trial had a P95
-  of 32.6 ms. These local trials ran one query at a time.
+- **SciFact — keep BM25.** Tuned hybrid search raised median P95 from
+  0.58 to 56.31 ms for one net additional hit. The confidence interval
+  for the ranking change includes zero.
+- **NFCorpus — retest hybrid search if the budget can move.** Tuned hybrid
+  recovered 20 misses and lost seven hits. The ranking improvement held
+  up, but P95 ranged from 52.4 to 53.8 ms across three trials. I’d test
+  it under representative load before relaxing the limit.
 
 [Interactive demo](results/index.html) · [Test results](#test-results) · [Query changes](#how-one-extra-hit-hid-33-changes) · [Reranking](#how-much-reranking-is-enough) · [Evidence coverage](#did-the-evidence-reach-the-reader) · [Methods](#what-the-comparison-controls) · [Reproduce the study](#reproduce-the-study)
 
@@ -34,16 +32,16 @@ I tested reranking with tuned fusion in a separate
 
 | Collection | Strategy | Recall@5 | MRR@5 | NDCG@5 | P95 ms, median (range) |
 | --- | --- | ---: | ---: | ---: | ---: |
-| SciFact | BM25 | 0.6972 | 0.5903 | 0.6119 | 8.4 (8.1–9.3) |
-| | Vector | 0.6048 | 0.5107 | 0.5267 | 27.5 (26.5–29.6) |
-| | Hybrid k=60 | 0.6852 | 0.5875 | 0.6034 | 39.0 (37.9–42.2) |
-| | Hybrid k=10 | 0.7036 | 0.5986 | 0.6171 | 38.1 (36.9–43.8) |
-| | Hybrid k=60 + reranking | **0.7428** | **0.6567** | **0.6691** | 661.2 (661.1–672.3) |
-| NFCorpus | BM25 | 0.1141 | 0.4925 | 0.3242 | 5.0 (4.9–5.0) |
-| | Vector | 0.1092 | 0.4735 | 0.3139 | 27.7 (27.6–28.0) |
-| | Hybrid k=60 | 0.1188 | 0.5117 | 0.3418 | 31.5 (31.5–31.6) |
-| | Hybrid k=10 | 0.1272 | 0.5255 | 0.3516 | 31.8 (31.7–32.6) |
-| | Hybrid k=60 + reranking | **0.1340** | **0.5647** | **0.3853** | 635.6 (629.9–637.0) |
+| SciFact | BM25 | 0.6972 | 0.5903 | 0.6119 | 0.58 (0.57–0.58) |
+|  | Vector | 0.6048 | 0.5107 | 0.5267 | 55.26 (52.11–55.78) |
+|  | Hybrid k=60 | 0.6852 | 0.5875 | 0.6034 | 54.56 (52.30–56.86) |
+|  | Hybrid k=10 | 0.7036 | 0.5986 | 0.6171 | 56.31 (55.93–57.85) |
+|  | Hybrid k=60 + reranking | **0.7428** | **0.6567** | **0.6691** | 584.14 (580.73–588.79) |
+| NFCorpus | BM25 | 0.1141 | 0.4925 | 0.3242 | 0.36 (0.36–0.36) |
+|  | Vector | 0.1092 | 0.4735 | 0.3139 | 52.69 (51.80–53.38) |
+|  | Hybrid k=60 | 0.1188 | 0.5117 | 0.3418 | 53.12 (52.79–53.48) |
+|  | Hybrid k=10 | 0.1272 | 0.5255 | 0.3516 | 53.50 (52.41–53.76) |
+|  | Hybrid k=60 + reranking | **0.1340** | **0.5647** | **0.3853** | 573.48 (572.10–574.23) |
 
 Recall@5 measures the fraction of relevant documents retrieved. MRR@5
 rewards finding the first relevant document early. NDCG@5 rewards placing
@@ -130,8 +128,8 @@ overlap, and the intervals do not test differences between groups.
 ## How much reranking is enough?
 
 With a 750 ms budget, reranking produced the best NDCG@5 on both
-collections. On NFCorpus it added 604 ms at P95 over default fusion. The
-cross-encoder alone took 587–599 ms at P95 across trials. Recall improved
+collections. On NFCorpus it added 520 ms at P95 over default fusion. The
+cross-encoder alone took 515–520 ms at P95 across trials. Recall improved
 for 69 questions, stayed the same for 221 and fell for 33.
 
 Could a smaller candidate pool fit a **250 ms budget**? After seeing
@@ -141,13 +139,14 @@ budget selector uses only the repeated study.
 
 | Depth | SciFact NDCG@5 | P95 ms | NFCorpus NDCG@5 | P95 ms |
 | --- | ---: | ---: | ---: | ---: |
-| 5 | 0.6277 | 144 | 0.3633 | 138 |
-| 10 | 0.6648 | 243 | 0.3749 | 221 |
-| 20 | 0.6664 | 423 | 0.3814 | 398 |
-| 30 | 0.6691 | 595 | 0.3851 | 559 |
+| 5 | 0.6277 | 144.5 | 0.3633 | 139.5 |
+| 10 | 0.6648 | 248.4 | 0.3749 | 231.8 |
+| 20 | 0.6664 | 440.9 | 0.3814 | 413.8 |
+| 30 | 0.6691 | 589.9 | 0.3851 | 584.0 |
 
 **I’d test depth 10 next.** It cut P95 by about 60% relative to depth 30
-on each collection. The paired NDCG@5 changes were −0.0043
+on each collection. On SciFact, that left just 1.6 ms of headroom.
+The paired NDCG@5 changes were −0.0043
 [−0.0215, +0.0110] on SciFact and −0.0102 [−0.0232, +0.0020] on NFCorpus.
 Both intervals allow losses greater than 0.02, so these measurements
 cannot establish equivalence. Depth five can only reorder the existing
@@ -235,7 +234,7 @@ when the reader has limited space. Each training setting ran once.
   from 0.7221 to 0.7521. I kept both settings for testing.
 - **[Reranking depth](results/reranking-depth.json)** — On 200 training
   questions sampled with seed 42, reducing depth from 30 to 20 cut P95
-  from 663 to 473 ms. The estimated change in Recall@5 was +0.0017
+  from 583 to 419 ms. The estimated change in Recall@5 was +0.0017
   [−0.0217, +0.0250]. I retained depth 30 for the repeated trials.
 
 ### Measurement protocol and limits
@@ -245,7 +244,7 @@ when the reader has limited space. Each training setting ran once.
   `ms-marco-MiniLM-L6-v2`. The [manifest](results/manifest.json) records
   model revisions, checksums, package versions and thread limits. The
   main study ran on macOS arm64 with 10 logical CPUs and six OpenMP and
-  MKL threads. The benchmark used a locally modified build.
+  MKL threads. All runs used a clean checkout of `b839fb9`.
 - **Timing** — After one untimed warm-up per strategy, I timed sequential
   searches, including query encoding and reranking where applicable.
   The query timer excludes model loading, indexing and evaluation. P95 uses
@@ -261,10 +260,10 @@ when the reader has limited space. Each training setting ran once.
   42. The intervals exclude hardware variation and have no correction
   for multiple comparisons.
 
-**Cache state matters.** Building the NFCorpus vector index took 67.5
+**Cache state matters.** Building the NFCorpus vector index took 59.0
 seconds in trial one, with 5,042 new embeddings and nine cached. The
 next two builds reused all 5,051 unique embeddings and took 123 and
-137 ms. Strategies share source indexes within a run, so adding index
+126 ms. Strategies share source indexes within a run, so adding index
 times across rows would count the same work multiple times.
 
 ## Reproduce the study
@@ -309,7 +308,7 @@ retrieval-lab inspect @REF --query 100
 The published JSON artifacts contain the resolved procedure, aggregate
 measurements and SHA-256 of each original archive. They omit per-query
 rankings. To trace the default fusion and reranking stages, run
-`retrieval-lab replay @10cfc5a9` and inspect query `100` using the **new**
+`retrieval-lab replay @26e284c3` and inspect query `100` using the **new**
 reference. The manifest preserves the original filenames used during
 collection.
 

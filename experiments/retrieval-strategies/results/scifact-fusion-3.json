@@ -1,6 +1,7 @@
 {
-  "schema_version": 1,
-  "id": "41f3cd76c1102b72468f7af100ee77fb",
+  "schema_version": 2,
+  "id": "92409c4b4a9b40b3960503a7713ddcc0",
+  "parent_id": null,
   "procedure_id": "0edda9b21f5dd4c4137e8ef7de604f8b953d68bc59295fc2c099167cb5dfd1d9",
   "procedure": {
     "top_k": 5,
@@ -14,9 +15,13 @@
     "bm25_b": 0.75,
     "seed": 42,
     "bootstrap_samples": 2000,
+    "hourly_usd": null,
+    "embedding_usd_per_million": null,
     "command": "run",
     "name": "scifact-k10",
     "dataset": "scifact",
+    "documents": null,
+    "query_limit": null,
     "strategies": [
       "hybrid"
     ],
@@ -26,7 +31,7 @@
     "runs": [
       {
         "schema_version": 1,
-        "created_at": "2026-12-17T11:40:13.371748Z",
+        "created_at": "2026-12-31T13:31:09.319709Z",
         "strategy": "hybrid",
         "config": {
           "top_k": 5,
@@ -39,7 +44,9 @@
           "bm25_k1": 1.5,
           "bm25_b": 0.75,
           "seed": 42,
-          "bootstrap_samples": 2000
+          "bootstrap_samples": 2000,
+          "hourly_usd": null,
+          "embedding_usd_per_million": null
         },
         "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
         "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
@@ -52,31 +59,32 @@
         },
         "queries": [],
         "performance": {
-          "p50_ms": 32.515438040718436,
-          "p95_ms": 36.92704206332564,
-          "index_ms": 769.4835008587688,
+          "p50_ms": 51.05670800548978,
+          "p95_ms": 55.93324999790639,
+          "index_ms": 704.3222920328844,
           "embeddings": {
             "model": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
             "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0",
             "device": "cpu",
-            "load_ms": 2978.390916949138,
+            "load_ms": 2618.9332499925513,
             "encoded": 0,
             "cached": 6660,
             "index_tokens": 0,
             "query_tokens": 6868
           },
+          "reranker": null,
           "stages": {
             "bm25": {
-              "p50_ms": 7.039958494715393,
-              "p95_ms": 8.582792012020946
+              "p50_ms": 0.9285419946536422,
+              "p95_ms": 1.8475829856470227
             },
             "vector": {
-              "p50_ms": 25.36418742965907,
-              "p95_ms": 28.903292026370764
+              "p50_ms": 49.153521002153866,
+              "p95_ms": 53.78037499031052
             },
             "fusion": {
-              "p50_ms": 0.19137503113597631,
-              "p95_ms": 0.24229194968938828
+              "p50_ms": 0.6310835015028715,
+              "p95_ms": 1.6710000054445118
             }
           }
         },
@@ -95,9 +103,9 @@
           }
         },
         "run": {
-          "id": "6b2badebc616",
+          "id": "2b6f906ffca1",
           "name": "scifact-k10",
-          "created_at": "2026-12-17T11:39:58.286344Z",
+          "created_at": "2026-12-31T13:30:50.230559Z",
           "strategies": [
             "hybrid"
           ],
@@ -112,7 +120,9 @@
             "bm25_k1": 1.5,
             "bm25_b": 0.75,
             "seed": 42,
-            "bootstrap_samples": 2000
+            "bootstrap_samples": 2000,
+            "hourly_usd": null,
+            "embedding_usd_per_million": null
           },
           "environment": {
             "system": "Darwin",
@@ -127,20 +137,25 @@
               "sentence-transformers": "6.3.0",
               "pgvector": "0.5.1"
             },
-            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-            "git_dirty": true
+            "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+            "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+            "git_dirty": false
           },
           "dataset": "scifact",
-          "elapsed_s": 15.099716832861304,
-          "cpu_s": 10.358964,
-          "process_peak_rss_mib": 601.09375,
-          "embedding_tokens": 6868
+          "query_limit": null,
+          "sampling_seed": null,
+          "elapsed_s": 19.103757540986408,
+          "cpu_s": 7.392233,
+          "process_peak_rss_mib": 602.59375,
+          "embedding_tokens": 6868,
+          "compute_usd": null,
+          "embedding_usd": null
         }
       }
     ]
   },
   "metadata": {
-    "created_at": "2026-12-17T11:39:58.286344Z",
+    "created_at": "2026-12-31T13:30:50.230559Z",
     "environment": {
       "system": "Darwin",
       "machine": "arm64",
@@ -154,16 +169,33 @@
         "sentence-transformers": "6.3.0",
         "pgvector": "0.5.1"
       },
-      "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-      "git_dirty": true
+      "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+      "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+      "git_dirty": false
     },
-    "source_sha256": "41f3cd76c1102b72468f7af100ee77fb167dcaf5785a8c33246fc4ce84d68cf2",
-    "omitted_queries": 300,
     "threads": {
       "OMP_NUM_THREADS": "6",
       "MKL_NUM_THREADS": "6",
       "OPENBLAS_NUM_THREADS": "1",
       "TOKENIZERS_PARALLELISM": "false"
-    }
-  }
+    },
+    "manifest": {
+      "kind": "beir",
+      "documents": null,
+      "dataset": "scifact",
+      "document_count": 5183,
+      "question_count": 300,
+      "selected_count": 300,
+      "raw_sha256": {
+        "archive": "536e14446a0ba56ed1398ab1055f39fe852686ecad24a6306c80c490fa8e0165"
+      },
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "dataset_sha256": "19b026137d8d8da18974d011eae3032676fd23582c468cd83326d2945e56f5fa",
+      "sections_sha256": "076381c9e9d13912be29c93c1a3632fd6e834dba15dc1aeaaf3e641f9e0787b5",
+      "provenance": null
+    },
+    "source_sha256": "c119ad09d8b56e945a1c6ed2c6992c3c8481a0f79a8509d734a842099e25bbc3",
+    "omitted_queries": 300
+  },
+  "parent_configuration": null
 }

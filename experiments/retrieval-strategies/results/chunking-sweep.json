@@ -1,6 +1,7 @@
 {
-  "schema_version": 1,
-  "id": "d8800ace0993a161c82853ed8b388644",
+  "schema_version": 2,
+  "id": "f6a82117aa54421c8d4b4b429f0080d1",
+  "parent_id": null,
   "procedure_id": "076eb0371da23a8ff913a85bdb957883a83a187048e4a5ea14ab704109c5e5a5",
   "procedure": {
     "top_k": 5,
@@ -14,9 +15,13 @@
     "bm25_b": 0.75,
     "seed": 42,
     "bootstrap_samples": 2000,
+    "hourly_usd": null,
+    "embedding_usd_per_million": null,
     "command": "run",
     "name": "chunking",
     "dataset": "scifact:train",
+    "documents": null,
+    "query_limit": null,
     "strategies": [
       "bm25"
     ],
@@ -36,7 +41,7 @@
     "runs": [
       {
         "schema_version": 1,
-        "created_at": "2026-12-17T11:06:55.521073Z",
+        "created_at": "2026-12-31T12:56:09.654156Z",
         "strategy": "bm25",
         "config": {
           "top_k": 5,
@@ -49,7 +54,9 @@
           "bm25_k1": 1.5,
           "bm25_b": 0.75,
           "seed": 42,
-          "bootstrap_samples": 2000
+          "bootstrap_samples": 2000,
+          "hourly_usd": null,
+          "embedding_usd_per_million": null
         },
         "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
         "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
@@ -62,13 +69,15 @@
         },
         "queries": [],
         "performance": {
-          "p50_ms": 9.03641595505178,
-          "p95_ms": 36.952832946553826,
-          "index_ms": 661.3749170210212,
+          "p50_ms": 0.80320899724029,
+          "p95_ms": 0.9439169953111559,
+          "index_ms": 612.2997080092318,
+          "embeddings": null,
+          "reranker": null,
           "stages": {
             "bm25": {
-              "p50_ms": 9.030832909047604,
-              "p95_ms": 36.94937494583428
+              "p50_ms": 0.8024999988265336,
+              "p95_ms": 0.9417499823030084
             }
           }
         },
@@ -87,9 +96,9 @@
           }
         },
         "run": {
-          "id": "1898a3e42989",
+          "id": "259dc343dcf4",
           "name": "chunking-001",
-          "created_at": "2026-12-17T11:06:46.144911Z",
+          "created_at": "2026-12-31T12:56:08.169580Z",
           "strategies": [
             "bm25"
           ],
@@ -104,7 +113,9 @@
             "bm25_k1": 1.5,
             "bm25_b": 0.75,
             "seed": 42,
-            "bootstrap_samples": 2000
+            "bootstrap_samples": 2000,
+            "hourly_usd": null,
+            "embedding_usd_per_million": null
           },
           "environment": {
             "system": "Darwin",
@@ -119,19 +130,24 @@
               "sentence-transformers": "6.3.0",
               "pgvector": "0.5.1"
             },
-            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-            "git_dirty": true
+            "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+            "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+            "git_dirty": false
           },
           "dataset": "scifact:train",
-          "elapsed_s": 9.416743791894987,
-          "cpu_s": 9.308551999999999,
-          "process_peak_rss_mib": 230.765625,
-          "embedding_tokens": 0
+          "query_limit": null,
+          "sampling_seed": null,
+          "elapsed_s": 1.5218925419903826,
+          "cpu_s": 1.5152809999999999,
+          "process_peak_rss_mib": 235.234375,
+          "embedding_tokens": 0,
+          "compute_usd": null,
+          "embedding_usd": null
         }
       },
       {
         "schema_version": 1,
-        "created_at": "2026-12-17T11:07:03.974842Z",
+        "created_at": "2026-12-31T12:56:10.920999Z",
         "strategy": "bm25",
         "config": {
           "top_k": 5,
@@ -144,7 +160,9 @@
           "bm25_k1": 1.5,
           "bm25_b": 0.75,
           "seed": 42,
-          "bootstrap_samples": 2000
+          "bootstrap_samples": 2000,
+          "hourly_usd": null,
+          "embedding_usd_per_million": null
         },
         "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
         "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
@@ -157,13 +175,15 @@
         },
         "queries": [],
         "performance": {
-          "p50_ms": 7.318000076338649,
-          "p95_ms": 39.88275001756847,
-          "index_ms": 558.2355409860611,
+          "p50_ms": 0.47912501031532884,
+          "p95_ms": 0.560707994736731,
+          "index_ms": 531.1259159934707,
+          "embeddings": null,
+          "reranker": null,
           "stages": {
             "bm25": {
-              "p50_ms": 7.312666857615113,
-              "p95_ms": 39.87841703929007
+              "p50_ms": 0.47820800682529807,
+              "p95_ms": 0.5580419965554029
             }
           }
         },
@@ -182,9 +202,9 @@
           }
         },
         "run": {
-          "id": "2b36f59a91b3",
+          "id": "950663678544",
           "name": "chunking-002",
-          "created_at": "2026-12-17T11:06:55.654753Z",
+          "created_at": "2026-12-31T12:56:09.786685Z",
           "strategies": [
             "bm25"
           ],
@@ -199,7 +219,9 @@
             "bm25_k1": 1.5,
             "bm25_b": 0.75,
             "seed": 42,
-            "bootstrap_samples": 2000
+            "bootstrap_samples": 2000,
+            "hourly_usd": null,
+            "embedding_usd_per_million": null
           },
           "environment": {
             "system": "Darwin",
@@ -214,19 +236,24 @@
               "sentence-transformers": "6.3.0",
               "pgvector": "0.5.1"
             },
-            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-            "git_dirty": true
+            "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+            "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+            "git_dirty": false
           },
           "dataset": "scifact:train",
-          "elapsed_s": 8.354493166087195,
-          "cpu_s": 8.248200999999998,
-          "process_peak_rss_mib": 266.96875,
-          "embedding_tokens": 0
+          "query_limit": null,
+          "sampling_seed": null,
+          "elapsed_s": 1.1671364159847144,
+          "cpu_s": 1.1628509999999999,
+          "process_peak_rss_mib": 266.078125,
+          "embedding_tokens": 0,
+          "compute_usd": null,
+          "embedding_usd": null
         }
       },
       {
         "schema_version": 1,
-        "created_at": "2026-12-17T11:07:12.377036Z",
+        "created_at": "2026-12-31T12:56:12.110876Z",
         "strategy": "bm25",
         "config": {
           "top_k": 5,
@@ -239,7 +266,9 @@
           "bm25_k1": 1.5,
           "bm25_b": 0.75,
           "seed": 42,
-          "bootstrap_samples": 2000
+          "bootstrap_samples": 2000,
+          "hourly_usd": null,
+          "embedding_usd_per_million": null
         },
         "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
         "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
@@ -252,13 +281,15 @@
         },
         "queries": [],
         "performance": {
-          "p50_ms": 6.930500036105514,
-          "p95_ms": 45.16783403232694,
-          "index_ms": 571.5123750269413,
+          "p50_ms": 0.3918750153388828,
+          "p95_ms": 0.4482500080484897,
+          "index_ms": 506.987166008912,
+          "embeddings": null,
+          "reranker": null,
           "stages": {
             "bm25": {
-              "p50_ms": 6.92512490786612,
-              "p95_ms": 45.16312503255904
+              "p50_ms": 0.39116700645536184,
+              "p95_ms": 0.4469590203370899
             }
           }
         },
@@ -277,9 +308,9 @@
           }
         },
         "run": {
-          "id": "64ec7885cb8f",
+          "id": "a2fe59a01dda",
           "name": "chunking-003",
-          "created_at": "2026-12-17T11:07:04.090391Z",
+          "created_at": "2026-12-31T12:56:11.065686Z",
           "strategies": [
             "bm25"
           ],
@@ -294,7 +325,9 @@
             "bm25_k1": 1.5,
             "bm25_b": 0.75,
             "seed": 42,
-            "bootstrap_samples": 2000
+            "bootstrap_samples": 2000,
+            "hourly_usd": null,
+            "embedding_usd_per_million": null
           },
           "environment": {
             "system": "Darwin",
@@ -309,19 +342,24 @@
               "sentence-transformers": "6.3.0",
               "pgvector": "0.5.1"
             },
-            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-            "git_dirty": true
+            "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+            "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+            "git_dirty": false
           },
           "dataset": "scifact:train",
-          "elapsed_s": 8.320885332999751,
-          "cpu_s": 8.246306,
-          "process_peak_rss_mib": 274.671875,
-          "embedding_tokens": 0
+          "query_limit": null,
+          "sampling_seed": null,
+          "elapsed_s": 1.0761407079990022,
+          "cpu_s": 1.07389,
+          "process_peak_rss_mib": 276.671875,
+          "embedding_tokens": 0,
+          "compute_usd": null,
+          "embedding_usd": null
         }
       },
       {
         "schema_version": 1,
-        "created_at": "2026-12-17T11:07:25.206499Z",
+        "created_at": "2026-12-31T12:56:14.079076Z",
         "strategy": "bm25",
         "config": {
           "top_k": 5,
@@ -334,7 +372,9 @@
           "bm25_k1": 1.5,
           "bm25_b": 0.75,
           "seed": 42,
-          "bootstrap_samples": 2000
+          "bootstrap_samples": 2000,
+          "hourly_usd": null,
+          "embedding_usd_per_million": null
         },
         "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
         "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
@@ -347,13 +387,15 @@
         },
         "queries": [],
         "performance": {
-          "p50_ms": 12.303708121180534,
-          "p95_ms": 56.0308750718832,
-          "index_ms": 653.48841692321,
+          "p50_ms": 1.094833976821974,
+          "p95_ms": 1.2966250069439411,
+          "index_ms": 627.450833999319,
+          "embeddings": null,
+          "reranker": null,
           "stages": {
             "bm25": {
-              "p50_ms": 12.298541842028499,
-              "p95_ms": 56.023458018898964
+              "p50_ms": 1.093874976504594,
+              "p95_ms": 1.2956249993294477
             }
           }
         },
@@ -372,9 +414,9 @@
           }
         },
         "run": {
-          "id": "eb863fe14565",
+          "id": "47ae2e8fef09",
           "name": "chunking-004",
-          "created_at": "2026-12-17T11:07:12.498532Z",
+          "created_at": "2026-12-31T12:56:12.253680Z",
           "strategies": [
             "bm25"
           ],
@@ -389,7 +431,9 @@
             "bm25_k1": 1.5,
             "bm25_b": 0.75,
             "seed": 42,
-            "bootstrap_samples": 2000
+            "bootstrap_samples": 2000,
+            "hourly_usd": null,
+            "embedding_usd_per_million": null
           },
           "environment": {
             "system": "Darwin",
@@ -404,19 +448,24 @@
               "sentence-transformers": "6.3.0",
               "pgvector": "0.5.1"
             },
-            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-            "git_dirty": true
+            "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+            "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+            "git_dirty": false
           },
           "dataset": "scifact:train",
-          "elapsed_s": 12.74240379105322,
-          "cpu_s": 12.566847000000003,
-          "process_peak_rss_mib": 296.78125,
-          "embedding_tokens": 0
+          "query_limit": null,
+          "sampling_seed": null,
+          "elapsed_s": 1.85825200000545,
+          "cpu_s": 1.854038,
+          "process_peak_rss_mib": 310.8125,
+          "embedding_tokens": 0,
+          "compute_usd": null,
+          "embedding_usd": null
         }
       },
       {
         "schema_version": 1,
-        "created_at": "2026-12-17T11:07:35.438307Z",
+        "created_at": "2026-12-31T12:56:15.600781Z",
         "strategy": "bm25",
         "config": {
           "top_k": 5,
@@ -429,7 +478,9 @@
           "bm25_k1": 1.5,
           "bm25_b": 0.75,
           "seed": 42,
-          "bootstrap_samples": 2000
+          "bootstrap_samples": 2000,
+          "hourly_usd": null,
+          "embedding_usd_per_million": null
         },
         "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
         "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
@@ -442,13 +493,15 @@
         },
         "queries": [],
         "performance": {
-          "p50_ms": 8.488541934639215,
-          "p95_ms": 56.14412482827902,
-          "index_ms": 574.1590831894428,
+          "p50_ms": 0.5598340067081153,
+          "p95_ms": 0.6540000031236559,
+          "index_ms": 570.6151670019608,
+          "embeddings": null,
+          "reranker": null,
           "stages": {
             "bm25": {
-              "p50_ms": 8.4842499345541,
-              "p95_ms": 56.139125023037195
+              "p50_ms": 0.5591250082943588,
+              "p95_ms": 0.6528749945573509
             }
           }
         },
@@ -467,9 +520,9 @@
           }
         },
         "run": {
-          "id": "92fcd3271147",
+          "id": "ffef956cfe33",
           "name": "chunking-005",
-          "created_at": "2026-12-17T11:07:25.361042Z",
+          "created_at": "2026-12-31T12:56:14.223883Z",
           "strategies": [
             "bm25"
           ],
@@ -484,7 +537,9 @@
             "bm25_k1": 1.5,
             "bm25_b": 0.75,
             "seed": 42,
-            "bootstrap_samples": 2000
+            "bootstrap_samples": 2000,
+            "hourly_usd": null,
+            "embedding_usd_per_million": null
           },
           "environment": {
             "system": "Darwin",
@@ -499,19 +554,24 @@
               "sentence-transformers": "6.3.0",
               "pgvector": "0.5.1"
             },
-            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-            "git_dirty": true
+            "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+            "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+            "git_dirty": false
           },
           "dataset": "scifact:train",
-          "elapsed_s": 10.111576708965003,
-          "cpu_s": 9.997288000000005,
-          "process_peak_rss_mib": 301.890625,
-          "embedding_tokens": 0
+          "query_limit": null,
+          "sampling_seed": null,
+          "elapsed_s": 1.4093970000103582,
+          "cpu_s": 1.4055839999999993,
+          "process_peak_rss_mib": 310.8125,
+          "embedding_tokens": 0,
+          "compute_usd": null,
+          "embedding_usd": null
         }
       },
       {
         "schema_version": 1,
-        "created_at": "2026-12-17T11:07:44.877839Z",
+        "created_at": "2026-12-31T12:56:17.008099Z",
         "strategy": "bm25",
         "config": {
           "top_k": 5,
@@ -524,7 +584,9 @@
           "bm25_k1": 1.5,
           "bm25_b": 0.75,
           "seed": 42,
-          "bootstrap_samples": 2000
+          "bootstrap_samples": 2000,
+          "hourly_usd": null,
+          "embedding_usd_per_million": null
         },
         "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
         "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
@@ -537,13 +599,15 @@
         },
         "queries": [],
         "performance": {
-          "p50_ms": 7.085834164172411,
-          "p95_ms": 58.848290937021375,
-          "index_ms": 554.6877500601113,
+          "p50_ms": 0.390874978620559,
+          "p95_ms": 0.450249994173646,
+          "index_ms": 590.5662080040202,
+          "embeddings": null,
+          "reranker": null,
           "stages": {
             "bm25": {
-              "p50_ms": 7.082791067659855,
-              "p95_ms": 58.84366692043841
+              "p50_ms": 0.39029199979268014,
+              "p95_ms": 0.44958299258723855
             }
           }
         },
@@ -562,9 +626,9 @@
           }
         },
         "run": {
-          "id": "7664ea73c1d1",
+          "id": "9f6fe3aab8c1",
           "name": "chunking-006",
-          "created_at": "2026-12-17T11:07:35.558903Z",
+          "created_at": "2026-12-31T12:56:15.736463Z",
           "strategies": [
             "bm25"
           ],
@@ -579,7 +643,9 @@
             "bm25_k1": 1.5,
             "bm25_b": 0.75,
             "seed": 42,
-            "bootstrap_samples": 2000
+            "bootstrap_samples": 2000,
+            "hourly_usd": null,
+            "embedding_usd_per_million": null
           },
           "environment": {
             "system": "Darwin",
@@ -594,20 +660,25 @@
               "sentence-transformers": "6.3.0",
               "pgvector": "0.5.1"
             },
-            "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-            "git_dirty": true
+            "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+            "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+            "git_dirty": false
           },
           "dataset": "scifact:train",
-          "elapsed_s": 9.354055874980986,
-          "cpu_s": 9.265201000000005,
-          "process_peak_rss_mib": 301.890625,
-          "embedding_tokens": 0
+          "query_limit": null,
+          "sampling_seed": null,
+          "elapsed_s": 1.3042489580111578,
+          "cpu_s": 1.3016370000000004,
+          "process_peak_rss_mib": 310.8125,
+          "embedding_tokens": 0,
+          "compute_usd": null,
+          "embedding_usd": null
         }
       }
     ]
   },
   "metadata": {
-    "created_at": "2026-12-17T11:06:46.144911Z",
+    "created_at": "2026-12-31T12:56:08.169580Z",
     "environment": {
       "system": "Darwin",
       "machine": "arm64",
@@ -621,16 +692,33 @@
         "sentence-transformers": "6.3.0",
         "pgvector": "0.5.1"
       },
-      "git_commit": "41c85f8d18be2d55b45bdcfb7328f13672e05063",
-      "git_dirty": true
+      "code_sha256": "a5bf073cdc22b104f3587555f00e85fe6a2c51fcc24c3a2788bf4f14fe9d8101",
+      "git_commit": "b839fb9bdb6829808cb6907d0e8af4d35baa4999",
+      "git_dirty": false
     },
-    "source_sha256": "d8800ace0993a161c82853ed8b3886448f27dc214d725a85bf1dee0e35de1046",
-    "omitted_queries": 809,
     "threads": {
       "OMP_NUM_THREADS": "6",
       "MKL_NUM_THREADS": "6",
       "OPENBLAS_NUM_THREADS": "1",
       "TOKENIZERS_PARALLELISM": "false"
-    }
-  }
+    },
+    "manifest": {
+      "kind": "beir",
+      "documents": null,
+      "dataset": "scifact:train",
+      "document_count": 5183,
+      "question_count": 809,
+      "selected_count": 809,
+      "raw_sha256": {
+        "archive": "536e14446a0ba56ed1398ab1055f39fe852686ecad24a6306c80c490fa8e0165"
+      },
+      "corpus_sha256": "d178fe699dd665b81391a5c311c7d90a2dfd85c56a255a668e9b800272d9c9c9",
+      "dataset_sha256": "849d09d18416d05c838eeb18619435d491a9bc221244cdc6e0f6266cf5673219",
+      "sections_sha256": "076381c9e9d13912be29c93c1a3632fd6e834dba15dc1aeaaf3e641f9e0787b5",
+      "provenance": null
+    },
+    "source_sha256": "75c7894e4e348aeda41a5ed0cb6097c9451beb74cc16f7e8a9cda55a3df28d7b",
+    "omitted_queries": 809
+  },
+  "parent_configuration": null
 }

@@ -280,9 +280,14 @@ function budget(rows) {
   $("ms").textContent = count(limit) + " ms";
   $("limit").setAttribute("aria-valuetext", $("ms").textContent);
   $("winner").textContent = best ? name(best.setting) : "No setting fits";
-  $("verdict").textContent = best
-    ? "Highest observed " + title + " among " + eligible.length + " eligible " + (eligible.length === 1 ? "setting" : "settings")
-    : "The lowest measured P95 is " + Math.min(...rows.map(r => r.p95_ms)).toFixed(2) + " ms.";
+  const verdict = $("verdict");
+  if (!best) {
+    verdict.textContent = "The lowest measured P95 is " + Math.min(...rows.map(r => r.p95_ms)).toFixed(2) + " ms.";
+  } else if (eligible.length === 1) {
+    verdict.textContent = "Only one strategy meets this latency budget.";
+  } else {
+    verdict.textContent = "Highest observed " + title + " among " + eligible.length + " eligible settings";
+  }
   const bars = $("bars");
   bars.replaceChildren(make("div", "Strategy", "labels"), make("div"),
     make("span", title, "labels"), make("span", "P95", "labels"));

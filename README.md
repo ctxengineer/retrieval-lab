@@ -27,7 +27,7 @@ change improves the system or introduces new problems?
 | [Vector indexing](experiments/vector-indexing/README.md)                     | HNSW fell to 91.5% recall on one rebuild. A wider search cleared 98% on all three.           | [Index performance](#%EF%B8%8F-pgvector-under-load)                                                                                              |
 | [Technical support](experiments/technical-support/README.md)                 | A single missed lookup can drop Recall@2 by 0.20.                                           | [Regression testing](#-replay-and-regression-checks) · [API design](#%EF%B8%8F-the-cli-and-python-sdk)                                           |
 
-[![Hybrid k=10 has the highest NDCG@5 among four SciFact configurations within a 50 ms P95 budget.](experiments/retrieval-strategies/results/preview.png)](experiments/retrieval-strategies/results/index.html)
+[![BM25 is the only SciFact configuration within a 50 ms P95 budget.](experiments/retrieval-strategies/results/preview.png)](experiments/retrieval-strategies/results/index.html)
 
 **[Try the interactive report](experiments/retrieval-strategies/results/index.html)** · On GitHub, select **Download raw file** and open `index.html` in your browser.
 Move the latency slider to see which strategy scores highest within your budget.
@@ -119,21 +119,20 @@ Evaluating its answers would require a separate study.
 
 I compared five configurations across **623 test queries and 8,816
 documents**. I used NDCG@5 to reward placing highly relevant documents
-near the top. Tuned hybrid search scored highest within a 50 ms P95
-budget on both collections. I’d still choose differently for each.
+near the top. **Only BM25 met a 50 ms P95 budget** on both collections.
 
-- **SciFact — keep BM25.** Hybrid search raised P95 from 8.4 to 38.1 ms
-  for one net additional hit. The paired 95% interval for the ranking
-  improvement included zero.
-- **NFCorpus — test hybrid search under load.** It recovered 20 misses
-  and lost seven hits. The ranking improvement held up in the paired
-  comparison, and P95 stayed below 33 ms in all three single-client trials.
+- **SciFact — keep BM25.** Tuned hybrid search raised P95 from 0.58 to
+  56.31 ms for one net additional hit. The paired 95% interval for the
+  ranking improvement included zero.
+- **NFCorpus — test hybrid search with a larger budget.** It recovered
+  20 misses and lost seven hits. The ranking improvement held up in the
+  paired comparison, but even the fastest trial measured 52.4 ms at P95.
 
 With a 250 ms budget, I’d test reranking ten candidates. In a single
-SciFact trial, reducing the depth from 30 to ten cut P95 from **595 ms
-to 243 ms**. Both settings covered 142 claims at 512 tokens, but the
-sets differed. I’d inspect those differences and repeat the timings
-before choosing a depth.
+SciFact trial, reducing the depth from 30 to ten cut P95 from **589.9 ms
+to 248.4 ms**. Both settings covered 142 claims at 512 tokens, but the
+sets differed. With just 1.6 ms to spare, I’d repeat the timings under
+load before choosing a depth.
 
 [Compare retrieval strategies](experiments/retrieval-strategies/README.md#test-results) · [Review the reranking experiment](experiments/retrieval-strategies/README.md#how-much-reranking-is-enough)
 
@@ -165,8 +164,8 @@ You can preview a change to the published SciFact reranking sweep
 without starting PostgreSQL or downloading models.
 
 ```bash
-retrieval-lab get procedure @27a7d313 --json
-retrieval-lab replay @27a7d313 --sweep rerank_count=5,10,20 --dry-run --json
+retrieval-lab get procedure @ef6f59a8 --json
+retrieval-lab replay @ef6f59a8 --sweep rerank_count=5,10,20 --dry-run --json
 ```
 
 For long sweeps, I save each completed configuration and its recovery
