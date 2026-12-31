@@ -87,6 +87,8 @@ source-include = [
     "experiments/retrieval-strategies/results/strategy-comparison-3.json",
     "experiments/retrieval-strategies/results/strategy-comparison.json",
     "experiments/vector-indexing/results/ann-100k.json",
+    "experiments/vector-indexing/results/ann-100k-rebuild-1.json",
+    "experiments/vector-indexing/results/ann-100k-rebuild-2.json",
     "experiments/vector-indexing/results/ann-1m.json",
     "tests/*.py",
     "typings/**/*.pyi",
