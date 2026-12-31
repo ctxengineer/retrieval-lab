@@ -14,6 +14,7 @@ from pydantic import TypeAdapter, ValidationError
 from retrieval_lab import artifact_store, beir, sdk
 from retrieval_lab.artifact_store import Selection
 from retrieval_lab.command import emit, fail
+from retrieval_lab.execution import resume_execution
 from retrieval_lab.experiments import validate_sweep_key
 from retrieval_lab.ingestion import default_documents
 from retrieval_lab.models import Chunking, ParameterRangeError
@@ -296,6 +297,15 @@ def _perform(
             parent_configuration=selection.number if selection else None,
             progress=silent if quiet else _terminal_progress(),
         )
+    _show_result(root, artifact, machine, parent)
+
+
+def _show_result(
+    root: Path,
+    artifact: sdk.AnyArtifact,
+    machine: bool,
+    parent: sdk.AnyArtifact | None = None,
+) -> None:
     path = root / "results" / f"{artifact.id}.json"
     selection = Selection(path, artifact)
     response = scoped_summary(selection)
@@ -335,3 +345,32 @@ def index(
         preflight,
         json,
     )
+
+
+def pending(json: bool = False) -> None:
+    """List retrieval executions with committed results awaiting publication."""
+    rows = [
+        {
+            "id": item.id,
+            "experiment": str(item.experiment),
+            "name": item.procedure.name,
+            "state": item.state,
+            "completed": len(item.run_ids),
+            "total": item.total,
+        }
+        for item in sdk.pending()
+    ]
+    if json:
+        emit(rows, True)
+    else:
+        for row in rows:
+            typer.echo(
+                f"{row['id']}  {row['state']}  {row['completed']}/{row['total']}  "
+                f"{row['name']}  {row['experiment']}"
+            )
+
+
+def resume(identifier: str, json: bool = False, quiet: bool = False) -> None:
+    """Continue a pending execution by full ID, preserving completed configurations."""
+    root, artifact = resume_execution(identifier, silent if quiet else _terminal_progress())
+    _show_result(root, artifact, json)

@@ -6,10 +6,19 @@ from pathlib import Path
 from uuid import uuid4
 
 from retrieval_lab import artifact_store, indexing
-from retrieval_lab.artifacts import Artifact, IndexArtifact, Metadata, Result, procedure_id, reports
-from retrieval_lab.experiments import Procedure, environment_info, prepare_inputs, run_prepared
+from retrieval_lab.artifacts import Artifact, IndexArtifact, Metadata, procedure_id, reports
+from retrieval_lab.errors import ArtifactError
+from retrieval_lab.experiments import (
+    Prepared,
+    Procedure,
+    environment_info,
+    prepare_inputs,
+    run_prepared,
+)
+from retrieval_lab.exports import Result as Run
 from retrieval_lab.models import Report
 from retrieval_lab.progress import Progress, silent
+from retrieval_lab.recovery import Checkpoint, restore
 
 THREAD_VARIABLES = (
     "OMP_NUM_THREADS",
@@ -17,6 +26,10 @@ THREAD_VARIABLES = (
     "OPENBLAS_NUM_THREADS",
     "TOKENIZERS_PARALLELISM",
 )
+
+
+def _threads() -> dict[str, str]:
+    return {k: os.environ[k] for k in THREAD_VARIABLES if k in os.environ}
 
 
 def expected_report(
@@ -46,34 +59,55 @@ def execute(
     progress: Progress = silent,
 ) -> Artifact:
     """Persist one execution. Relative local inputs are relative to the experiment directory."""
-    configs = procedure.configurations()
+    procedure.configurations()
     expected = expected_report(procedure, parent, parent_configuration)
     progress("validating inputs", 0, 0)
     inputs = prepare_inputs(
         procedure, experiment, expected, previous=parent.metadata.manifest if parent else None
     )
-    runs = run_prepared(procedure, configs, inputs, progress)
-    progress("saving artifact", 0, 0)
-    first = runs[0].run
-    if first is None or first.environment is None:
-        raise ValueError("Missing execution metadata")
-    artifact = Artifact(
+    checkpoint = Checkpoint(
         id=uuid4().hex,
-        schema_version=1,
+        experiment=experiment.resolve(),
         procedure=procedure,
-        procedure_id=procedure_id(procedure),
         parent_id=parent.id if parent else None,
         parent_configuration=parent_configuration,
-        result=Result(runs=runs),
-        metadata=Metadata(
-            created_at=first.created_at,
-            manifest=inputs.manifest,
-            environment=first.environment,
-            threads={k: os.environ[k] for k in THREAD_VARIABLES if k in os.environ},
-        ),
+        manifest=inputs.manifest,
+        environment=environment_info(),
+        threads=_threads(),
     )
-    artifact_store.save(artifact, experiment)
-    return artifact
+    return _complete(checkpoint, inputs, [], progress)
+
+
+def resume_execution(identifier: str, progress: Progress) -> tuple[Path, Artifact]:
+    """Resume a retrieval execution from its last committed configuration."""
+    checkpoint, runs = restore(identifier)
+    if checkpoint.state == "ready_to_publish":
+        return checkpoint.experiment, checkpoint.publish(runs)
+    if environment_info() != checkpoint.environment or _threads() != checkpoint.threads:
+        raise ArtifactError("Execution environment changed. Restore it or start a new run.")
+    progress("validating inputs", 0, 0)
+    inputs = prepare_inputs(checkpoint.procedure, checkpoint.experiment)
+    if inputs.manifest != checkpoint.manifest:
+        raise ArtifactError("Execution inputs changed. Restore them or start a new run.")
+    return checkpoint.experiment, _complete(checkpoint, inputs, runs, progress)
+
+
+def _complete(
+    checkpoint: Checkpoint, inputs: Prepared, runs: list[Run], progress: Progress
+) -> Artifact:
+    procedure = checkpoint.procedure
+    for result in run_prepared(
+        procedure,
+        procedure.configurations(),
+        inputs,
+        progress,
+        completed=len(runs),
+        environment=checkpoint.environment,
+    ):
+        checkpoint.record(result)
+        runs.append(result)
+    progress("saving artifact", 0, 0)
+    return checkpoint.publish(runs)
 
 
 def execute_index(
@@ -85,7 +119,7 @@ def execute_index(
     metadata = Metadata(
         created_at=datetime.now(UTC),
         environment=environment_info(),
-        threads={k: os.environ[k] for k in THREAD_VARIABLES if k in os.environ},
+        threads=_threads(),
     )
     artifact = IndexArtifact(
         id=uuid4().hex,

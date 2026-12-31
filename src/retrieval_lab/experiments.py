@@ -5,6 +5,7 @@ import os
 import platform
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from difflib import get_close_matches
@@ -239,7 +240,13 @@ def run_experiment(
     root: Path = Path("."),
     expected: Report | None = None,
 ) -> list[Report | Comparison]:
-    return run_prepared(experiment, configs, prepare_inputs(experiment, root, expected))
+    inputs = prepare_inputs(experiment, root, expected)
+    results: list[Report | Comparison] = []
+    for result in run_prepared(experiment, configs, inputs):
+        with storage.workspace() as connection:
+            storage.save_report(connection, result)
+        results.append(result)
+    return results
 
 
 def run_prepared(
@@ -247,11 +254,13 @@ def run_prepared(
     configs: list[BenchmarkConfig],
     inputs: Prepared,
     progress: Progress = silent,
-) -> list[Report | Comparison]:
+    *,
+    completed: int = 0,
+    environment: Environment | None = None,
+) -> Iterator[Report | Comparison]:
     documents, questions = inputs.documents, inputs.questions
-    environment = environment_info()
-    results: list[Report | Comparison] = []
-    for number, config in enumerate(configs, 1):
+    environment = environment or environment_info()
+    for number, config in enumerate(configs[completed:], completed + 1):
         progress("configuration", number, len(configs))
         started = datetime.now(UTC)
         start, cpu = perf_counter(), process_time()
@@ -286,7 +295,4 @@ def run_prepared(
             if config.embedding_usd_per_million is not None
             else None,
         )
-        with storage.workspace() as connection:
-            storage.save_report(connection, result)
-        results.append(result)
-    return results
+        yield result

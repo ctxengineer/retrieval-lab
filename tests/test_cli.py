@@ -448,7 +448,9 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     published = json.loads(original)
     published["procedure_id"] = published.pop("procedure_id")
     source.rename(source.with_name("baseline.json")).write_text(json.dumps(published, indent=2))
-    source.with_name("manifest.json").write_text('{"nested": {"procedure_id": "other"}}')
+    source.with_name("manifest.json").write_text(
+        json.dumps({"procedure_id": published["procedure_id"], "nested": {"id": published["id"]}})
+    )
     cli(
         "report", ref, "--format", "json", "-o", str(source.with_name("baseline.json")), exit_code=2
     )
@@ -559,3 +561,41 @@ def test_literal_dataset_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert run["runs"][0]["metrics"]["bm25"]["recall"] == 1
     cli("ingest", str(corpus))
     cli("run", str(queries), "--preflight")
+
+
+def test_resume_interrupted_sweep(tmp_path: Path) -> None:
+    root = tmp_path / "experiments" / "recovery"
+    cli("init", str(root))
+    spec = sdk.Procedure(
+        dataset="questions.jsonl", documents="documents", sweep={"chunk_size": [32, 64]}
+    )
+
+    def interrupt(stage: str, completed: int, total: int) -> None:
+        if stage == "configuration" and completed == 2:
+            raise InterruptedError
+
+    with pytest.raises(InterruptedError):
+        sdk.execute(spec, root, progress=interrupt)
+    [item] = json.loads(cli("pending", "--json").stdout)
+    assert (item["state"], item["completed"], item["total"]) == ("partial", 1, 2)
+    first = json.loads(cli("report", "--format", "json").stdout)
+    document = root / "documents/controller.md"
+    original = document.read_bytes()
+    document.write_text("Different text")
+    assert "inputs changed" in cli("resume", item["id"], exit_code=1).stderr
+    document.write_bytes(original)
+
+    # A publication failure must leave the complete result recoverable without inputs.
+    results = root / "results"
+    results.rmdir()
+    results.touch()
+    assert item["id"] in cli("resume", item["id"], exit_code=1).stderr
+    assert json.loads(cli("pending", "--json").stdout)[0]["state"] == "ready_to_publish"
+    results.unlink()
+    document.unlink()
+    published = json.loads(cli("resume", item["id"], "--json").stdout)
+    assert published["id"] == item["id"] and Path(published["artifact"]).is_file()
+    artifact = json.loads(cli("get", "artifact", published["ref"], "--json").stdout)
+    assert Report.model_validate(artifact["result"]["runs"][0]) == Report.model_validate(first)
+    assert json.loads(cli("history", "--workspace", "--json").stdout)["total"] == 2
+    assert not json.loads(cli("pending", "--json").stdout)

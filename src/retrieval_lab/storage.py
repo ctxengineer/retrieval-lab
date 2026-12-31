@@ -25,7 +25,7 @@ from sqlalchemy.exc import ArgumentError
 from sqlalchemy.schema import CreateTable
 
 from retrieval_lab import retries
-from retrieval_lab.errors import ConfigurationError
+from retrieval_lab.errors import ArtifactError, ConfigurationError
 from retrieval_lab.models import Comparison, Document, Report, RunInfo, RunSummary
 
 DEFAULT_DATABASE_URL = (
@@ -61,6 +61,15 @@ runs = Table(
     Column("name", Text, nullable=False),
     Column("summary", JSON, nullable=False),
     Column("current", Boolean, nullable=False),
+)
+
+
+pending = Table(
+    "lab_pending_executions",
+    metadata,
+    Column("id", Text, primary_key=True),
+    Column("completed", Integer, nullable=False),
+    Column("payload", JSON, nullable=False),
 )
 
 
@@ -182,3 +191,44 @@ def load_report(connection: Connection, run: str | None = None) -> Report | Comp
     return (
         TypeAdapter(Report | Comparison).validate_python(payload) if payload is not None else None
     )
+
+
+def checkpoint(
+    connection: Connection, identifier: str, completed: int, payload: dict[str, object]
+) -> None:
+    """Advance exactly one position in the same transaction as the report."""
+    if completed == 1:
+        connection.execute(pending.insert().values(id=identifier, completed=1, payload=payload))
+        return
+    advanced = connection.scalar(
+        pending.update()
+        .where(pending.c.id == identifier, pending.c.completed == completed - 1)
+        .values(completed=completed, payload=payload)
+        .returning(pending.c.id)
+    )
+    if advanced is None:
+        raise ArtifactError("Execution was already advanced by another process")
+
+
+def pending_records(connection: Connection, identifier: str | None = None) -> list[object]:
+    statement = select(pending.c.payload).order_by(pending.c.id)
+    if identifier is not None:
+        statement = statement.where(pending.c.id == identifier)
+    return list(connection.scalars(statement))
+
+
+def completed_runs(connection: Connection, ids: list[str]) -> list[Report | Comparison]:
+    rows = connection.execute(
+        select(runs.c.run_id, reports.c.payload)
+        .join(reports, reports.c.id == runs.c.report_id)
+        .where(runs.c.run_id.in_(ids))
+    )
+    adapter = TypeAdapter(Report | Comparison)
+    found = {row.run_id: adapter.validate_python(row.payload) for row in rows}
+    if set(found) != set(ids):
+        raise ArtifactError("Checkpoint refers to missing workspace reports")
+    return [found[key] for key in ids]
+
+
+def finish_execution(connection: Connection, identifier: str) -> None:
+    connection.execute(pending.delete().where(pending.c.id == identifier))

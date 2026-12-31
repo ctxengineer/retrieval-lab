@@ -1,6 +1,5 @@
 """Filesystem-backed, append-only experiment results. No workspace connection required."""
 
-import json
 import os
 import re
 from collections.abc import Iterator
@@ -8,8 +7,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from pydantic import BaseModel, ValidationError
+
 from retrieval_lab.artifacts import (
     AnyArtifact,
+    ExecutionId,
     IndexArtifact,
     Procedure,
     load_artifact,
@@ -46,12 +48,18 @@ def experiments(directory: Path | None = None) -> list[Path]:
     return sorted(p.parent for p in Path("experiments").glob("*/results") if p.is_dir())
 
 
-def has_artifact_header(data: bytes) -> bool:
+class _Header(BaseModel):
+    # Ignore large results until the ID matches. Manifests can contain procedure IDs too.
+    schema_version: int
+    id: ExecutionId
+    procedure_id: str
+
+
+def has_artifact_header(data: bytes, prefix: str = "") -> bool:
     try:
-        record: object = json.loads(data)
-    except json.JSONDecodeError:
+        return _Header.model_validate_json(data).id.startswith(prefix)
+    except ValidationError:
         return False
-    return isinstance(record, dict) and "procedure_id" in record
 
 
 def entries(directory: Path | None = None, prefix: str = "") -> Iterator[tuple[Path, AnyArtifact]]:
@@ -66,7 +74,7 @@ def entries(directory: Path | None = None, prefix: str = "") -> Iterator[tuple[P
             else:
                 # Published runs can have friendly names alongside unrelated JSON (manifests).
                 data = path.read_bytes()
-                if not has_artifact_header(data):
+                if not has_artifact_header(data, prefix):
                     continue
                 artifact = parse_artifact(data)
             if artifact.id.startswith(prefix):
