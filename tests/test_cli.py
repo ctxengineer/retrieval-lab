@@ -420,7 +420,7 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         catch_exceptions=False,
     )
     assert response.exit_code == 0, response.output
-    assert "bm25 queries 1/1" in response.stderr and "configuration 1/1" in response.stderr
+    assert not response.stderr
     first = json.loads(response.stdout)
     assert first["runs"][0]["metrics"]["bm25"]["ndcg"] == 1.0
     source = Path(first["artifact"])
@@ -439,7 +439,8 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     cli("inspect", ref, "--query", "q1", "--snippets", "--json", exit_code=1)
     changed = json.loads(cli("replay", ref, "--preflight", "--json", exit_code=1).stdout)
     assert not changed["ready"] and "inputs changed" in changed["checks"]["inputs"]["detail"]
-    assert "inputs changed" in cli("replay", ref, "--json", exit_code=1).stderr
+    failed = cli("replay", ref, "--json", exit_code=1)
+    assert not failed.stdout and "inputs changed" in json.loads(failed.stderr)["error"]["message"]
 
     monkeypatch.setenv("RETRIEVAL_LAB_DATABASE_URL", "unavailable")
     doctor = json.loads(cli("doctor", "--json", exit_code=1).stdout)
@@ -587,6 +588,8 @@ def test_literal_dataset_workflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert [e["line"] for e in errors["errors"]] == [2, 3]
     check = json.loads(cli("run", str(root), "--preflight", "--json", exit_code=1).stdout)
     assert check["checks"]["inputs"]["validation"]["total"] == 3
+    failed = cli("run", str(root), "--json", exit_code=1)
+    assert not failed.stdout and json.loads(failed.stderr)["error"]["code"] == "INVALID_DATASET"
     assert not list((root / "results").iterdir())
     corpus.write_text(json.dumps(record))
     queries.write_text(json.dumps(query))
@@ -647,14 +650,16 @@ def test_resume_interrupted_sweep(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     document = root / "documents/controller.md"
     original = document.read_bytes()
     document.write_text("Different text")
-    assert "inputs changed" in cli("resume", item["id"], exit_code=1).stderr
+    failed = cli("resume", item["id"], "--json", exit_code=1)
+    assert not failed.stdout and "inputs changed" in json.loads(failed.stderr)["error"]["message"]
     document.write_bytes(original)
 
     # A publication failure must leave the complete result recoverable without inputs.
     results = root / "results"
     results.rmdir()
     results.touch()
-    assert item["id"] in cli("resume", item["id"], exit_code=1).stderr
+    failure = cli("resume", item["id"], exit_code=1)
+    assert "configuration 2/2" in failure.stderr and item["id"] in failure.stderr
     assert json.loads(cli("pending", "--json").stdout)[0]["state"] == "ready_to_publish"
     results.unlink()
     document.unlink()

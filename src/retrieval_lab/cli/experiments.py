@@ -3,6 +3,8 @@
 import json
 import os
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager, redirect_stderr
 from difflib import get_close_matches
 from pathlib import Path
 from time import monotonic
@@ -45,6 +47,16 @@ def _terminal_progress() -> Progress:
             previous, last = stage, now
 
     return update
+
+
+@contextmanager
+def _progress(*, machine: bool, quiet: bool) -> Generator[Progress]:
+    if machine:
+        # Model loaders also print progress. Restore stderr before the CLI emits an error.
+        with open(os.devnull, "w", encoding="utf-8") as sink, redirect_stderr(sink):
+            yield silent
+    else:
+        yield silent if quiet else _terminal_progress()
 
 
 def _grid(options: list[str]) -> dict[str, list[object]]:
@@ -237,13 +249,14 @@ def _perform(
         if isinstance(parent, sdk.IndexArtifact):
             raise ValueError("Retrieval replay requires a retrieval artifact")
         root = experiment or artifact_store.DEFAULT_EXPERIMENT
-        artifact = sdk.execute(
-            spec,
-            root,
-            parent=parent,
-            parent_configuration=selection.number if selection else None,
-            progress=silent if quiet else _terminal_progress(),
-        )
+        with _progress(machine=machine, quiet=quiet) as progress:
+            artifact = sdk.execute(
+                spec,
+                root,
+                parent=parent,
+                parent_configuration=selection.number if selection else None,
+                progress=progress,
+            )
     _show_result(root, artifact, machine, parent)
 
 
@@ -319,5 +332,6 @@ def pending(json: bool = False) -> None:
 
 def resume(identifier: str, json: bool = False, quiet: bool = False) -> None:
     """Continue a pending execution by full ID, preserving completed configurations."""
-    root, artifact = resume_execution(identifier, silent if quiet else _terminal_progress())
+    with _progress(machine=json, quiet=quiet) as progress:
+        root, artifact = resume_execution(identifier, progress)
     _show_result(root, artifact, json)
