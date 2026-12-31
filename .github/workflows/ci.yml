@@ -2,87 +2,141 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
-  workflow_dispatch:
+    branches: [main]
 
 permissions:
   contents: read
 
+# Supersede stale PR checks, but verify every commit pushed to main.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  check:
+  quality:
+    name: Code quality
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-          fetch-depth: 2
-      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+          fetch-depth: 2 # Include the first parent of the PR merge commit.
+      - &setup-uv
+        uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
         with:
           version: "0.13.17"
-          enable-cache: true
-      - run: uv sync --locked
-      - run: uv run --locked ruff format --check
-      - run: uv run --locked ruff check
+          enable-cache: ${{ github.job != 'audit' }}
+          cache-dependency-glob: |
+            uv.lock
+            .python-version
+      - run: uv run --locked --only-dev ruff format --check
+      - run: uv run --locked --only-dev ruff check --output-format=github
       - run: uv run --locked pyright
-      - id: db
-        run: docker compose up --detach --wait db
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - *setup-uv
+      - run: uv audit --locked
+
+  test:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *setup-uv
+      - run: docker compose up --detach --wait db
       - run: uv run --locked pytest
       - name: Exercise exact and approximate pgvector plans
         run: uv run --locked retrieval-lab index --experiment "$RUNNER_TEMP/ann" --rows 2000 --queries 12
-      - run: uv build --out-dir "$RUNNER_TEMP/packages"
-      - name: Check retrieval quality
-        id: regression
-        if: ${{ !cancelled() && steps.db.outcome == 'success' }}
-        shell: bash
+
+  regression:
+    name: Retrieval regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *setup-uv
+      - run: docker compose up --detach --wait db
+      - name: Compare four strategies with the technical support baseline
+        id: compare
         run: |
-          set -eo pipefail
           dir="$RUNNER_TEMP/retrieval"
           mkdir -p "$dir"
           baseline=experiments/technical-support/results/baseline.json
-          # Compare against the target branch, including before the baseline moved.
-          cp "$baseline" "$dir/baseline.json"
+          # A PR must not be able to lower its own baseline.
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            for path in "$baseline" experiments/technical-support/baseline.json experiments/ci-baseline.json; do
-              if git cat-file -e "HEAD^1:$path" 2>/dev/null; then
-                git show "HEAD^1:$path" > "$dir/baseline.json"
-                break
-              fi
-            done
+            git show "HEAD^1:$baseline" > "$dir/baseline.json"
+          else
+            cp "$baseline" "$dir/baseline.json"
           fi
-          uv run --locked retrieval-lab run experiments/technical-support --json | jq -r .artifact > "$dir/path"
-          cp "$(cat "$dir/path")" "$dir/candidate.json"
-          uv run --locked retrieval-lab check \
+          candidate=$(uv run --locked --no-dev retrieval-lab run experiments/technical-support --json | jq -er .artifact)
+          cp "$candidate" "$dir/candidate.json"
+          uv run --locked --no-dev retrieval-lab check \
             --baseline "$dir/baseline.json" --candidate "$dir/candidate.json" \
             --max-recall-drop 0.02 --max-mrr-drop 0.02 --max-ndcg-drop 0.02 \
             --format markdown --html "$dir/report.html" \
             | tee -a "$GITHUB_STEP_SUMMARY" "$dir/check.md"
-      - name: Upload retrieval comparison
-        if: ${{ !cancelled() && (steps.regression.outcome == 'success' || steps.regression.outcome == 'failure') }}
+      - name: Save retrieval comparison
+        if: ${{ !cancelled() && steps.compare.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: retrieval-comparison
           path: ${{ runner.temp }}/retrieval/
           retention-days: 14
           if-no-files-found: error
-      - name: Verify installed wheel and offline demo
-        shell: bash
+
+  package:
+    name: Package validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *setup-uv
+      - name: Build source archive and wheel
+        run: uv build --out-dir "$RUNNER_TEMP/packages"
+      - name: Install wheel in a clean runtime environment
+        run: |
+          uv sync --locked --no-dev --no-install-project
+          uv pip install --no-deps "$RUNNER_TEMP/packages"/*.whl
+          uv pip check
+      - name: Render a report and reproduce the offline demo
         run: |
           packages="$RUNNER_TEMP/packages"
-          uv pip install --python .venv/bin/python --no-deps --reinstall-package retrieval-lab "$packages"/*.whl
-          .venv/bin/retrieval-lab report --run experiments/technical-support/results/baseline.json --format html -o "$RUNNER_TEMP/example.html"
+          .venv/bin/retrieval-lab report --run experiments/technical-support/results/baseline.json \
+            --format html -o "$RUNNER_TEMP/example.html"
           .venv/bin/retrieval-lab study demo "$packages/retrieval-lab-demo.html"
           cmp experiments/retrieval-strategies/results/index.html "$packages/retrieval-lab-demo.html"
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$(uv version --short)" ]]; then
-            echo "The tag must match v plus the package version." >&2
-            exit 1
-          fi
           cd "$packages"
           sha256sum ./*.whl ./*.tar.gz ./*.html > SHA256SUMS
-      - name: Save release files for review
-        if: ${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' }}
+      - name: Save release candidate for review
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: retrieval-lab-release
           path: ${{ runner.temp }}/packages/
           if-no-files-found: error
+
+  gate:
+    name: CI gate
+    needs: [quality, audit, test, regression, package]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every job to succeed
+        env:
+          CHECKS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$CHECKS"
