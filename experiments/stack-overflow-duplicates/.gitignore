@@ -1,0 +1,8 @@
+/documents/
+/questions.jsonl
+/attribution.jsonl
+/labels.jsonl
+/results/*
+!/results/metrics.csv
+!/results/procedure.json
+/documents.jsonl

@@ -1,0 +1,10 @@
+{
+  "sources": {
+    "https://datasets-documentation.s3.eu-west-3.amazonaws.com/stackoverflow/parquet/optimized/posts/2008.parquet": "f84637de09dfdd70f01b9646bdfb907876ebbac02106c73cf6552a276a2e00b9",
+    "https://datasets-documentation.s3.eu-west-3.amazonaws.com/stackoverflow/parquet/optimized/posthistory/2008.parquet": "6337fb376aea817bcb6061ccbbaf453bbd1850d2bd8030128bab822329e3a3ab",
+    "https://datasets-documentation.s3.eu-west-3.amazonaws.com/stackoverflow/parquet/optimized/posthistory/2009.parquet": "52d8c6280b37bf228ba70425d091f08027625802ef1b062b5dfb2e3a9b392f00",
+    "https://datasets-documentation.s3.eu-west-3.amazonaws.com/stackoverflow/parquet/optimized/postlinks.parquet": "3d103222b0340d1d4722201f0799fa7ebdc90c4e4204b10246d34bdd1d74572a"
+  },
+  "preparation": "uv run --script experiments/stack-overflow-duplicates/prepare.py",
+  "license": "CC BY-SA 2.5"
+}
