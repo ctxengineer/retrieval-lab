@@ -241,6 +241,8 @@ def test_offline_report_exports(tmp_path: Path) -> None:
         assert row["ref"] == ""
         assert row["run_name"] == "'" + name
         assert float(row["recall"]) == strategy["metrics"]["recall"]
+        assert row["git_commit"] == result["run"]["environment"]["git_commit"]
+        assert row["code_sha256"] == result["run"]["environment"]["code_sha256"]
     cli(*report, "--format", "html", "-o", "run.json", exit_code=2)
 
     # A study archive can point to the same inode as its immutable run.

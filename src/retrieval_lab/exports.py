@@ -69,6 +69,9 @@ def _csv(results: Sequence[Result], refs: Sequence[str | None] | None) -> str:
             "run_embedding_usd",
             "corpus_sha256",
             "dataset_sha256",
+            "git_commit",
+            "git_dirty",
+            "code_sha256",
         ]
     )
     for ref, run, report in _rows(results, refs):
@@ -103,6 +106,9 @@ def _csv(results: Sequence[Result], refs: Sequence[str | None] | None) -> str:
                 run.embedding_usd if run else None,
                 _csv_text(report.corpus_sha256),
                 _csv_text(report.dataset_sha256),
+                _csv_text(run.environment.git_commit or "") if run else "",
+                run.environment.git_dirty if run else None,
+                run.environment.code_sha256 if run else "",
             ]
         )
     return buffer.getvalue()

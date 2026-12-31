@@ -87,7 +87,8 @@ def quality(study: str, directory: Path, replay: bool = False) -> None:
     with (reference / "scores.csv").open(encoding="utf-8") as stream:
         baseline = {r["setting"]: r for r in csv.DictReader(stream) if r["study"] == study}
 
-    loaded = load_round(directory, study, 1)
+    # This gate checks quality only. Its timing measurements are advisory.
+    loaded = load_round(directory, study, 1, controlled=False)
     rows = [r for result in loaded for r in reports(result)]
     if len(rows) != len(baseline) or {label(study, r) for r in rows} != baseline.keys():
         raise ValueError("Candidate settings differ from the reference study")

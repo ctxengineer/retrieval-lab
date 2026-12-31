@@ -7,7 +7,7 @@ from statistics import median
 from typing import TypedDict
 
 from retrieval_lab import sdk
-from retrieval_lab.artifacts import reports
+from retrieval_lab.artifacts import reports, retrieval_results
 from retrieval_lab.exports import Result
 from retrieval_lab.models import Environment, ModelStats, QueryResult, Report, RunInfo
 from retrieval_lab.statistics import validate_metrics
@@ -38,21 +38,15 @@ def archive(directory: Path, study: str, trial: int = 1) -> Path:
     return directory / f"{study}{suffix}.json"
 
 
-def read_trial(path: Path, study: str) -> list[Result]:
-    experiment = definition(study)
-    results = sdk.load(path)
-    for result, config in zip(results, experiment.configurations(), strict=True):
-        rows = reports(result)
-        if (
-            result.run is None
-            or result.run.dataset != experiment.dataset
-            or result.run.query_limit != experiment.query_limit
-            or [row.strategy for row in rows] != experiment.strategies
-            or any(row.config != config for row in rows)
-            or (experiment.query_limit and len(rows[0].queries) != experiment.query_limit)
-        ):
-            raise ValueError(f"{path} does not match {study}")
-        for report in rows:
+def read_trial(path: Path, study: str, *, controlled: bool = True) -> list[Result]:
+    artifact = sdk.load_artifact(path)
+    if not isinstance(artifact, sdk.Artifact) or artifact.procedure != definition(study):
+        raise ValueError(f"{path} does not match {study}")
+    if controlled and artifact.metadata.threads != THREADS:
+        raise ValueError(f"{path} does not match the study thread settings")
+    results = retrieval_results(artifact)
+    for result in results:
+        for report in reports(result):
             validate_metrics(report)
     return results
 
@@ -94,6 +88,7 @@ def summarize_trials(study: str, trials: tuple[Report, ...]) -> Row:
             or report.config != first.config
             or report.dataset_sha256 != first.dataset_sha256
             or report.corpus_sha256 != first.corpus_sha256
+            or report.chunk_count != first.chunk_count
             or report.metrics != first.metrics
             or [q.metrics for q in report.queries] != [q.metrics for q in first.queries]
         ):
@@ -237,12 +232,17 @@ class TrialInput(TypedDict):
 
 
 def load_round(
-    directory: Path, study: str, trial: int, provenance: list[TrialInput] | None = None
+    directory: Path,
+    study: str,
+    trial: int,
+    provenance: list[TrialInput] | None = None,
+    *,
+    controlled: bool = True,
 ) -> list[Result]:
     combined: list[Result] = []
     for name in [study, FUSION[study]] if study in FUSION else [study]:
         path = archive(directory, name, trial)
-        loaded = read_trial(path, name)
+        loaded = read_trial(path, name, controlled=controlled)
         combined.extend(loaded)
         if provenance is None:
             continue
