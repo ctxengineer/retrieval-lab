@@ -18,6 +18,7 @@ from pgvector.psycopg import register_vector
 from psycopg import sql
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from retrieval_lab import retries
 from retrieval_lab.storage import database_url
 
 type Row = dict[str, str | int | float | None]
@@ -42,7 +43,7 @@ def vectors(size: int, centers: Matrix, seed: int) -> Iterator[Matrix]:
 
 def connect() -> Client:
     url = database_url().set(drivername="postgresql").render_as_string(hide_password=False)
-    return psycopg.connect(url, autocommit=True, prepare_threshold=None)
+    return retries.connect(lambda: psycopg.connect(url, autocommit=True, prepare_threshold=None))
 
 
 def load(client: Client, table: sql.Identifier, start: int, batches: Iterator[Matrix]) -> float:

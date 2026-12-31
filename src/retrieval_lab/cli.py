@@ -241,10 +241,12 @@ def _check_output(output_format: str, output: Path | None, *sources: Path | None
         return
     if output_format == "terminal":
         raise typer.BadParameter("Choose --format html, markdown, csv or json with --output.")
-    if output.exists() and output.resolve().suffix == ".json":
-        with output.open("rb") as stream:
-            if b'"procedure_id"' in stream.read(1024):
-                raise typer.BadParameter("Cannot overwrite an experiment artifact")
+    if (
+        output.exists()
+        and output.resolve().suffix == ".json"
+        and artifact_store.has_artifact_header(output.read_bytes())
+    ):
+        raise typer.BadParameter("Cannot overwrite an experiment artifact")
     if output.exists() and any(p and p.is_file() and output.samefile(p) for p in sources):
         raise typer.BadParameter("Use a different output path to preserve the input file.")
 

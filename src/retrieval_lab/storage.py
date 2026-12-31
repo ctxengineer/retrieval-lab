@@ -21,8 +21,11 @@ from sqlalchemy import (
     select,
     text,
 )
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.schema import CreateTable
 
+from retrieval_lab import retries
+from retrieval_lab.errors import ConfigurationError
 from retrieval_lab.models import Comparison, Document, Report, RunInfo, RunSummary
 
 DEFAULT_DATABASE_URL = (
@@ -87,11 +90,16 @@ def _register_legacy_report(connection: Connection) -> None:
 
 
 def database_url(variable: str = "RETRIEVAL_LAB_DATABASE_URL") -> URL:
-    url = make_url(os.environ.get(variable, DEFAULT_DATABASE_URL))
+    try:
+        url = make_url(os.environ.get(variable, DEFAULT_DATABASE_URL))
+    except (ArgumentError, ValueError) as exc:
+        raise ConfigurationError(f"Invalid PostgreSQL URL in {variable}") from exc
     if url.drivername not in {"postgresql", "postgresql+psycopg"}:
-        raise ValueError(
+        raise ConfigurationError(
             f"{variable} must be a PostgreSQL URL (postgresql:// or postgresql+psycopg://)"
         )
+    if "connect_timeout" not in url.query and "PGCONNECT_TIMEOUT" not in os.environ:
+        url = url.update_query_dict({"connect_timeout": "5"})
     return url.set(drivername="postgresql+psycopg")
 
 
@@ -99,7 +107,7 @@ def database_url(variable: str = "RETRIEVAL_LAB_DATABASE_URL") -> URL:
 def workspace() -> Generator[Connection]:
     engine = create_engine(database_url(), hide_parameters=True)
     try:
-        with engine.begin() as connection:
+        with retries.connect(engine.connect) as connection, connection.begin():
             for table in metadata.sorted_tables:
                 connection.execute(CreateTable(table, if_not_exists=True))
             _register_legacy_report(connection)

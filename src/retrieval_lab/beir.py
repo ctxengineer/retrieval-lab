@@ -3,14 +3,18 @@
 import csv
 import hashlib
 import json
+from http.client import HTTPException
 from io import TextIOWrapper
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
+from urllib.error import URLError
 from urllib.request import urlopen
 from zipfile import ZipFile
 
+from retrieval_lab.errors import DatasetError
 from retrieval_lab.models import Document, Question
+from retrieval_lab.retries import retry_io, transient_download
 
 Collection = Literal["scifact", "nfcorpus"]
 
@@ -47,8 +51,10 @@ def cached(name: str) -> Path | None:
 def _verified_path(filename: str, checksum: str) -> Path | None:
     path = Path(".retrieval-lab") / filename
     if path.exists():
-        if hashlib.sha256(path.read_bytes()).hexdigest() != checksum:
-            raise ValueError(f"Invalid {filename} checksum. Remove {path} before retrying.")
+        with path.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if actual != checksum:
+            raise DatasetError(f"Invalid {filename} checksum. Remove {path} before retrying.")
         return path
 
     return None
@@ -59,15 +65,27 @@ def verified_download(url: str, filename: str, checksum: str) -> Path:
         return existing
     path = Path(".retrieval-lab") / filename
     path.parent.mkdir(exist_ok=True)
-    with urlopen(url, timeout=60) as response:
-        data = response.read()
-    if hashlib.sha256(data).hexdigest() != checksum:
-        raise ValueError(f"Downloaded {filename} archive failed checksum validation")
     with TemporaryDirectory(dir=path.parent) as directory:
         temporary = Path(directory) / path.name
-        temporary.write_bytes(data)
+        try:
+            actual = retry_io(lambda: _download(url, temporary), transient_download)
+        except (URLError, HTTPException, ConnectionError, TimeoutError) as exc:
+            raise DatasetError(f"Cannot download {filename}: {exc}") from exc
+        if actual != checksum:
+            raise DatasetError(f"Downloaded {filename} archive failed checksum validation")
         temporary.replace(path)
     return path
+
+
+def _download(url: str, target: Path) -> str:
+    digest = hashlib.sha256()
+    with urlopen(url, timeout=60) as response, target.open("wb") as output:
+        while block := response.read(1024 * 1024):
+            digest.update(block)
+            output.write(block)
+        if getattr(response, "length", None):
+            raise ConnectionError("Incomplete download")
+    return digest.hexdigest()
 
 
 def load(name: Collection, split: str) -> tuple[list[Document], list[Question]]:

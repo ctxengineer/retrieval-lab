@@ -9,6 +9,7 @@ from markdown_it.token import Token
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from retrieval_lab.chunking import WORD
+from retrieval_lab.errors import DatasetError
 from retrieval_lab.models import Document, NonBlank, Question
 
 _MARKDOWN = MarkdownIt("commonmark").enable("table")
@@ -141,7 +142,7 @@ class Issues:
             raise InvalidDataset(self)
 
 
-class InvalidDataset(ValueError):
+class InvalidDataset(DatasetError):
     def __init__(self, issues: Issues) -> None:
         self.issues = issues
         super().__init__(f"{issues.total} input error(s)\n" + "\n".join(map(str, issues.errors)))

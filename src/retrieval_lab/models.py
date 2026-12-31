@@ -13,6 +13,8 @@ from pydantic import (
     model_validator,
 )
 
+from retrieval_lab.errors import ConfigurationError
+
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Grade = Annotated[int, Field(strict=True, ge=0)]
 
@@ -54,7 +56,7 @@ Chunking = Literal["fixed", "recursive", "section"]
 Strategy = Literal["bm25", "vector", "hybrid", "rerank"]
 
 
-class ParameterRangeError(ValueError):
+class ParameterRangeError(ConfigurationError):
     def __init__(self, field: str, value: int, low: int, high: int) -> None:
         self.field, self.value, self.bounds = field, value, (low, high)
         super().__init__(f"{field}={value} must be between {low} and {high}")
@@ -85,9 +87,9 @@ class BenchmarkConfig(BaseModel):
 
     def validate_for(self, strategies: list[Strategy]) -> None:
         if not strategies or len(set(strategies)) != len(strategies):
-            raise ValueError("Choose at least one strategy, with no duplicates")
+            raise ConfigurationError("Choose at least one strategy, with no duplicates")
         if {"hybrid", "rerank"}.intersection(strategies) and self.candidate_count < self.top_k:
-            raise ValueError("candidate_count must be at least top_k")
+            raise ConfigurationError("candidate_count must be at least top_k")
         if "rerank" in strategies and not self.top_k <= self.rerank_count <= self.candidate_count:
             raise ParameterRangeError(
                 "rerank_count", self.rerank_count, self.top_k, self.candidate_count

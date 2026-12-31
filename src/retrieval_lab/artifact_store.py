@@ -1,5 +1,6 @@
 """Filesystem-backed, append-only experiment results. No workspace connection required."""
 
+import json
 import os
 import re
 from collections.abc import Iterator
@@ -12,10 +13,12 @@ from retrieval_lab.artifacts import (
     IndexArtifact,
     Procedure,
     load_artifact,
+    parse_artifact,
     procedure_id,
     reports,
     retrieval_results,
 )
+from retrieval_lab.errors import ArtifactError
 from retrieval_lab.exports import Result
 from retrieval_lab.indexing import IndexProcedure
 
@@ -43,6 +46,14 @@ def experiments(directory: Path | None = None) -> list[Path]:
     return sorted(p.parent for p in Path("experiments").glob("*/results") if p.is_dir())
 
 
+def has_artifact_header(data: bytes) -> bool:
+    try:
+        record: object = json.loads(data)
+    except json.JSONDecodeError:
+        return False
+    return isinstance(record, dict) and "procedure_id" in record
+
+
 def entries(directory: Path | None = None, prefix: str = "") -> Iterator[tuple[Path, AnyArtifact]]:
     for experiment in experiments(directory):
         for path in sorted((experiment / "results").glob("*.json")):
@@ -51,13 +62,13 @@ def entries(directory: Path | None = None, prefix: str = "") -> Iterator[tuple[P
                     continue
                 artifact = load_artifact(path)
                 if artifact.id != path.stem:
-                    raise ValueError(f"Artifact ID does not match {path}")
+                    raise ArtifactError(f"Artifact ID does not match {path}")
             else:
                 # Published runs can have friendly names alongside unrelated JSON (manifests).
-                with path.open("rb") as stream:
-                    if b'"procedure_id"' not in stream.read(1024):
-                        continue
-                artifact = load_artifact(path)
+                data = path.read_bytes()
+                if not has_artifact_header(data):
+                    continue
+                artifact = parse_artifact(data)
             if artifact.id.startswith(prefix):
                 yield path, artifact
 
@@ -68,13 +79,13 @@ def _artifact(reference: str, directory: Path | None = None) -> tuple[Path, AnyA
         return path, load_artifact(path)
     prefix = reference[1:]
     if not re.fullmatch("[a-f0-9]{1,32}", prefix):
-        raise ValueError("Use @ followed by a hexadecimal artifact ID or prefix")
+        raise ArtifactError("Use @ followed by a hexadecimal artifact ID or prefix")
     matches = entries(directory, prefix)
     match = next(matches, None)
     if match is None:
-        raise ValueError(f"Unknown artifact {reference}. Check history or specify --experiment.")
+        raise ArtifactError(f"Unknown artifact {reference}. Check history or specify --experiment.")
     if next(matches, None) is not None:
-        raise ValueError(f"Ambiguous artifact {reference}. Use a longer ID or --experiment.")
+        raise ArtifactError(f"Ambiguous artifact {reference}. Use a longer ID or --experiment.")
     return match
 
 
@@ -92,7 +103,7 @@ def select_number(runs: list[Result], selector: str) -> int:
         ]
         if len(matches) == 1:
             return matches[0]
-    raise ValueError(
+    raise ArtifactError(
         f"Unknown or ambiguous configuration #{selector}. Use #1 through #{len(runs)}."
     )
 
@@ -133,13 +144,13 @@ class Selection:
     def configuration_id(self) -> str:
         """Hash the effective procedure, preserving the seed used to sample the queries."""
         if len(self.runs()) != 1:
-            raise ValueError("Select a single configuration with #N")
+            raise ArtifactError("Select a single configuration with #N")
         selected = self if self.number else Selection(self.path, self.artifact, 1)
         return procedure_id(selected.procedure)
 
     def runs(self, *, require_queries: bool = False) -> list[Result]:
         if isinstance(self.artifact, IndexArtifact):
-            raise ValueError("Index results require get metrics or get result")
+            raise ArtifactError("Index results require get metrics or get result")
         runs = retrieval_results(self.artifact) if require_queries else self.artifact.result.runs
         return [runs[self.number - 1]] if self.number else runs
 
@@ -150,5 +161,5 @@ def resolve(reference: str, directory: Path | None = None) -> Selection:
     if not sep:
         return Selection(path, artifact)
     if isinstance(artifact, IndexArtifact):
-        raise ValueError("Index artifacts do not contain retrieval configurations")
+        raise ArtifactError("Index artifacts do not contain retrieval configurations")
     return Selection(path, artifact, select_number(artifact.result.runs, selector))

@@ -444,6 +444,16 @@ def test_agent_investigation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert (tmp_path / "pair.html").is_file()
     assert source.read_bytes() == original
 
+    # A published artifact can be renamed and reformatted without changing its identity.
+    published = json.loads(original)
+    published["procedure_id"] = published.pop("procedure_id")
+    source.rename(source.with_name("baseline.json")).write_text(json.dumps(published, indent=2))
+    source.with_name("manifest.json").write_text('{"nested": {"procedure_id": "other"}}')
+    cli(
+        "report", ref, "--format", "json", "-o", str(source.with_name("baseline.json")), exit_code=2
+    )
+    assert json.loads(cli("get", "artifact", ref, "--json").stdout) == published
+
 
 def test_published_experiments_and_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(EXAMPLES.parents[1])

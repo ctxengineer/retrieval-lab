@@ -10,6 +10,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from typer._click.core import Context
 from typer.core import TyperGroup
 
+from retrieval_lab.errors import (
+    ArtifactError,
+    ConfigurationError,
+    DatasetError,
+    ModelLoadError,
+    StorageError,
+)
 from retrieval_lab.ingestion import InvalidDataset
 
 DATABASE_HINT = (
@@ -50,6 +57,16 @@ class CommandGroup(TyperGroup):
             fail(machine, "EXECUTION_FAILED", str(exc), 1)
         except InvalidDataset as exc:
             fail(machine, "INVALID_DATASET", str(exc), 1, **exc.issues.payload())
+        except ConfigurationError as exc:
+            fail(machine, "INVALID_CONFIGURATION", str(exc), 2)
+        except DatasetError as exc:
+            fail(machine, "INVALID_DATASET", str(exc), 1)
+        except ArtifactError as exc:
+            fail(machine, "ARTIFACT_ERROR", str(exc), 1)
+        except ModelLoadError as exc:
+            fail(machine, "MODEL_LOAD_FAILED", str(exc), 1)
+        except StorageError as exc:
+            fail(machine, "DATABASE_ERROR", f"{exc} {DATABASE_HINT}", 1)
         except (ValueError, OSError) as exc:
             fail(machine, "INVALID_INPUT", str(exc), 1)
         except (SQLAlchemyError, PostgresError):

@@ -6,6 +6,7 @@ from typing import Protocol
 from numpy import float32
 from numpy.typing import NDArray
 
+from retrieval_lab.errors import ModelLoadError
 from retrieval_lab.models import Chunk, ModelStats, SearchResult
 
 RERANKER = "cross-encoder/ms-marco-MiniLM-L6-v2"
@@ -27,8 +28,8 @@ class CrossEncoderReranker:
 
         try:
             self._model = CrossEncoder(RERANKER, revision=RERANKER_REVISION, device="cpu")
-        except (OSError, RuntimeError) as exc:
-            raise ValueError(f"Cannot load {RERANKER} at {RERANKER_REVISION}: {exc}") from exc
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise ModelLoadError(f"Cannot load {RERANKER} at {RERANKER_REVISION}: {exc}") from exc
         self.stats = ModelStats(
             model=RERANKER,
             revision=RERANKER_REVISION,

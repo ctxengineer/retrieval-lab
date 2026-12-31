@@ -6,8 +6,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 
+from retrieval_lab.errors import ArtifactError
 from retrieval_lab.experiments import Procedure
 from retrieval_lab.exports import Result as Run
 from retrieval_lab.indexing import IndexProcedure, IndexResult
@@ -129,7 +130,14 @@ type AnyArtifact = Artifact | IndexArtifact
 
 
 def load_artifact(path: Path) -> AnyArtifact:
-    return TypeAdapter(AnyArtifact).validate_json(path.read_bytes())
+    return parse_artifact(path.read_bytes())
+
+
+def parse_artifact(data: bytes) -> AnyArtifact:
+    try:
+        return TypeAdapter(AnyArtifact).validate_json(data)
+    except ValidationError as exc:
+        raise ArtifactError(f"Invalid artifact: {exc.errors()[0]['msg']}") from exc
 
 
 def retrieval_results(artifact: AnyArtifact) -> list[Run]:

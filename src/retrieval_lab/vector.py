@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.schema import CreateTable
 
+from retrieval_lab.errors import ModelLoadError, StorageError
 from retrieval_lab.models import Chunk, EmbeddingStats, SearchResult
 from retrieval_lab.progress import Progress, silent
 
@@ -66,7 +67,7 @@ class VectorRetriever:
         try:
             connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public"))
         except DBAPIError as exc:
-            raise ValueError(
+            raise StorageError(
                 "Cannot enable pgvector. Use the Compose database or have an administrator "
                 "install the vector extension in PostgreSQL."
             ) from exc
@@ -80,8 +81,8 @@ class VectorRetriever:
             self._model = model
             self._tokenizer = model.tokenizer
             self._max_length = model.max_seq_length or 512
-        except (OSError, RuntimeError) as exc:
-            raise ValueError(f"Cannot load {ENCODER} at {ENCODER_REVISION}: {exc}") from exc
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise ModelLoadError(f"Cannot load {ENCODER} at {ENCODER_REVISION}: {exc}") from exc
         self._load_ms = (perf_counter() - start) * 1000
 
     def count_tokens(self, inputs: list[str]) -> int:
