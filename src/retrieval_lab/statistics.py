@@ -1,15 +1,52 @@
-"""Seeded query bootstrap for aggregate scores and paired changes."""
+"""Score rankings, validate measurements and bootstrap paired changes."""
 
 from collections.abc import Sequence
-from math import isclose
-from statistics import fmean
+from math import ceil, isclose, isfinite, log2
+from statistics import fmean, median
 
 import numpy as np
 from pydantic import BaseModel, Field
 
-from retrieval_lab.models import Comparison, Interval, Metrics, QueryResult, Report, Strategy
+from retrieval_lab.manifest import fingerprint
+from retrieval_lab.models import (
+    Comparison,
+    Interval,
+    Latency,
+    Metrics,
+    QueryResult,
+    Question,
+    Report,
+    Strategy,
+)
 
 _METRICS = ("recall", "mrr", "ndcg")
+
+
+def _dcg(grades: list[int]) -> float:
+    return sum(grade / log2(rank + 1) for rank, grade in enumerate(grades, start=1))
+
+
+def score(question: Question, ranking: list[str], *, top_k: int) -> Metrics:
+    """Use binary relevance for recall and reciprocal rank, and linear gain for nDCG."""
+    if top_k < 1:
+        raise ValueError("top_k must be positive")
+    labels = question.relevance
+    unique = list(dict.fromkeys(ranking))[:top_k]
+    grades = [labels.get(doc_id, 0) for doc_id in unique]
+    relevant_ranks = [rank for rank, grade in enumerate(grades, start=1) if grade > 0]
+    ideal = sorted(labels.values(), reverse=True)[:top_k]
+    return Metrics(
+        recall=len(relevant_ranks) / sum(grade > 0 for grade in labels.values()),
+        mrr=1 / relevant_ranks[0] if relevant_ranks else 0.0,
+        ndcg=_dcg(grades) / _dcg(ideal),
+    )
+
+
+def latency_summary(samples: list[float]) -> Latency:
+    if not samples or any(t < 0 or not isfinite(t) for t in samples):
+        raise ValueError("Latency measurements must be finite, nonnegative and nonempty")
+    samples.sort()
+    return Latency(p50_ms=median(samples), p95_ms=samples[ceil(len(samples) * 0.95) - 1])
 
 
 def mean_metrics(queries: Sequence[QueryResult]) -> Metrics:
@@ -22,17 +59,48 @@ def mean_metrics(queries: Sequence[QueryResult]) -> Metrics:
     )
 
 
-def validate_metrics(report: Report) -> None:
-    # A paired interval and the point estimate must describe the same observations.
-    means = mean_metrics(report.queries)
+def _validate_scores(saved: Metrics, expected: Metrics, context: str) -> None:
     for metric in _METRICS:
-        saved = getattr(report.metrics, metric)
-        if not 0 <= saved <= 1 or not isclose(
-            saved, getattr(means, metric), rel_tol=0, abs_tol=1e-12
+        value = getattr(saved, metric)
+        if not 0 <= value <= 1 or not isclose(
+            value, getattr(expected, metric), rel_tol=0, abs_tol=1e-12
         ):
-            raise ValueError(
-                f"{report.strategy} aggregate {metric} does not match per-query measurements"
-            )
+            raise ValueError(f"{context} {metric} does not match the underlying measurements")
+
+
+def _validate_latency(saved: Latency, samples: list[float], count: int, context: str) -> None:
+    if not (0 <= saved.p50_ms <= saved.p95_ms and isfinite(saved.p95_ms)):
+        raise ValueError(f"{context} has invalid latency percentiles")
+    if not samples:
+        return  # Legacy exports can omit per-query timings.
+    if len(samples) != count:
+        raise ValueError(f"{context} has incomplete latency measurements")
+    observed = latency_summary(samples)
+    for key in ("p50_ms", "p95_ms"):
+        if not isclose(getattr(saved, key), getattr(observed, key), rel_tol=0, abs_tol=1e-12):
+            raise ValueError(f"{context} {key} does not match per-query timings")
+
+
+def validate_metrics(report: Report) -> None:
+    """Reconstruct the measurements used for comparisons from the saved observations."""
+    rows = report.queries
+    if fingerprint([row.question for row in rows]) != report.dataset_sha256:
+        raise ValueError(f"{report.strategy} questions do not match the dataset fingerprint")
+    for row in rows:
+        context = f"{report.strategy} query {row.question.id}"
+        ranking = [hit.document_id for hit in row.hits]
+        if len(ranking) > report.config.top_k or len(set(ranking)) != len(ranking):
+            raise ValueError(f"{context} must contain at most top_k distinct hits")
+        expected = score(row.question, ranking, top_k=report.config.top_k)
+        _validate_scores(row.metrics, expected, context)
+    _validate_scores(report.metrics, mean_metrics(rows), f"{report.strategy} aggregate")
+
+    if timing := report.performance:
+        samples = [row.latency_ms for row in rows if row.latency_ms is not None]
+        _validate_latency(timing, samples, len(rows), report.strategy)
+        for name, stage in timing.stages.items():
+            samples = [row.stage_ms[name] for row in rows if name in row.stage_ms]
+            _validate_latency(stage, samples, len(rows), f"{report.strategy} stage {name}")
 
 
 def confidence_intervals(

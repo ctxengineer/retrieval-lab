@@ -689,14 +689,27 @@ def test_inconsistent_report_cannot_pass_regression_check() -> None:
     baseline = EXAMPLES / "results" / "baseline.json"
     candidate = json.loads(baseline.read_bytes())["result"]["runs"][0]
     candidate["run"]["id"] = uuid4().hex[:12]
-    # Simulate an export that retained stale aggregate scores after losing its hits.
-    for query in candidate["reports"][0]["queries"]:
-        query["hits"] = []
-        query["metrics"] = {"recall": 0, "mrr": 0, "ndcg": 0}
-    Path("candidate.json").write_text(json.dumps(candidate))
-    for command in ("compare", "check"):
-        result = cli(command, str(baseline), "candidate.json", "--json", exit_code=1)
-        assert "aggregate recall" in json.loads(result.stderr)["error"]["message"]
+
+    def rejected(reason: str) -> None:
+        Path("candidate.json").write_text(json.dumps(candidate))
+        for command in ("compare", "check"):
+            result = cli(command, str(baseline), "candidate.json", "--json", exit_code=1)
+            assert reason in json.loads(result.stderr)["error"]["message"]
+
+    query = candidate["reports"][0]["queries"][0]
+    # The same winning document with a changed grade leaves all three scores unchanged.
+    labels = query["question"]["relevance"]
+    query["question"]["relevance"] = {"controllers/faults": 1}
+    rejected("dataset fingerprint")
+    query["question"]["relevance"] = labels
+    elapsed = query["latency_ms"]
+    query["latency_ms"] = 10_000
+    rejected("p95_ms")
+    query["latency_ms"] = elapsed
+    query["hits"] = []
+    rejected("query q1 recall")
+    query["metrics"] = {"recall": 0, "mrr": 0, "ndcg": 0}
+    rejected("aggregate recall")
 
 
 @pytest.mark.usefixtures("postgres_workspace")

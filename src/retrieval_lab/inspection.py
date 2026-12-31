@@ -6,9 +6,8 @@ from retrieval_lab import beir
 from retrieval_lab.artifact_store import Selection
 from retrieval_lab.artifacts import Artifact, reports
 from retrieval_lab.chunking import chunk_document
-from retrieval_lab.evaluation import fingerprint
 from retrieval_lab.ingestion import read_documents
-from retrieval_lab.manifest import section_fingerprint
+from retrieval_lab.manifest import fingerprint, section_fingerprint
 from retrieval_lab.models import BenchmarkConfig, Document, QueryResult
 
 

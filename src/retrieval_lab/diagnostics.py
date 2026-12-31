@@ -6,8 +6,8 @@ from statistics import fmean
 
 from retrieval_lab import beir, sdk
 from retrieval_lab.artifacts import reports
-from retrieval_lab.evaluation import fingerprint
 from retrieval_lab.ingestion import tokenize
+from retrieval_lab.manifest import fingerprint
 from retrieval_lab.models import Document, Report
 from retrieval_lab.statistics import confidence_intervals
 from retrieval_lab.study import (

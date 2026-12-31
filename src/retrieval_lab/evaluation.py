@@ -1,23 +1,15 @@
-"""Document-level metrics and the benchmark runner."""
+"""Run retrieval pipelines and record per-query observations."""
 
-import hashlib
-import json
-from collections.abc import Sequence
 from datetime import UTC, datetime
-from math import ceil, log2
-from statistics import median
 from time import perf_counter
-
-from pydantic import BaseModel
 
 from retrieval_lab.chunking import chunk_document
 from retrieval_lab.factory import PipelineFactory, prepare_pipelines
+from retrieval_lab.manifest import fingerprint
 from retrieval_lab.models import (
     BenchmarkConfig,
     Comparison,
     Document,
-    Latency,
-    Metrics,
     Performance,
     QueryResult,
     Question,
@@ -26,27 +18,7 @@ from retrieval_lab.models import (
 )
 from retrieval_lab.pipeline import Pipeline
 from retrieval_lab.progress import Progress, silent
-from retrieval_lab.statistics import confidence_intervals, mean_metrics
-
-
-def _dcg(grades: list[int]) -> float:
-    return sum(grade / log2(rank + 1) for rank, grade in enumerate(grades, start=1))
-
-
-def score(question: Question, ranking: list[str], *, top_k: int) -> Metrics:
-    """Use binary relevance for recall and reciprocal rank, and linear gain for nDCG."""
-    if top_k < 1:
-        raise ValueError("top_k must be positive")
-    labels = question.relevance
-    unique = list(dict.fromkeys(ranking))[:top_k]
-    grades = [labels.get(doc_id, 0) for doc_id in unique]
-    relevant_ranks = [rank for rank, grade in enumerate(grades, start=1) if grade > 0]
-    ideal = sorted(labels.values(), reverse=True)[:top_k]
-    return Metrics(
-        recall=len(relevant_ranks) / sum(grade > 0 for grade in labels.values()),
-        mrr=1 / relevant_ranks[0] if relevant_ranks else 0.0,
-        ndcg=_dcg(grades) / _dcg(ideal),
-    )
+from retrieval_lab.statistics import confidence_intervals, latency_summary, mean_metrics, score
 
 
 def evaluate(
@@ -76,25 +48,6 @@ def evaluate(
     return results
 
 
-def fingerprint(records: Sequence[BaseModel]) -> str:
-    digest = hashlib.sha256()
-    for record in records:
-        line = json.dumps(
-            record.model_dump(
-                mode="json", exclude={"section_starts"} if isinstance(record, Document) else set()
-            ),
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-        digest.update((line + "\n").encode())
-    return digest.hexdigest()
-
-
-def _latency(samples: list[float]) -> Latency:
-    samples.sort()
-    return Latency(p50_ms=median(samples), p95_ms=samples[ceil(len(samples) * 0.95) - 1])
-
-
 def benchmark(
     documents: list[Document],
     questions: list[Question],
@@ -117,9 +70,9 @@ def benchmark(
         for strategy in strategies:
             prepared = build(strategy)
             results = evaluate(prepared.pipeline, questions, strategy, progress)
-            latency = _latency([r.latency_ms for r in results if r.latency_ms is not None])
+            latency = latency_summary([r.latency_ms for r in results if r.latency_ms is not None])
             stages = {
-                stage: _latency([result.stage_ms[stage] for result in results])
+                stage: latency_summary([result.stage_ms[stage] for result in results])
                 for stage in results[0].stage_ms
             }
             reports.append(

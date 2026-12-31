@@ -11,7 +11,6 @@ import typer
 
 from retrieval_lab import diagnostics, evidence, sdk
 from retrieval_lab.artifacts import reports
-from retrieval_lab.evaluation import fingerprint
 from retrieval_lab.models import Report
 from retrieval_lab.regression import DEFAULT_THRESHOLDS
 from retrieval_lab.study import (
@@ -102,7 +101,6 @@ def quality(study: str, directory: Path, replay: bool = False) -> None:
         if (
             report.dataset_sha256 != inputs["dataset_sha256"]
             or report.corpus_sha256 != inputs["corpus_sha256"]
-            or fingerprint([q.question for q in report.queries]) != report.dataset_sha256
             or len({q.question.id for q in report.queries}) != len(report.queries)
             or len(report.queries) != int(ref["queries"])
             or report.config.top_k != int(ref["top_k"])

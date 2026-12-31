@@ -1,12 +1,13 @@
 """Separate source provenance, local byte digests, and the normalized evaluation sample."""
 
 import hashlib
+import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from retrieval_lab.evaluation import fingerprint
 from retrieval_lab.ingestion import document_paths
 from retrieval_lab.models import Document, NonBlank, Question
 
@@ -49,6 +50,20 @@ def _tree(directory: Path) -> str:
     for path in sorted(document_paths(directory)):
         digest.update(path.relative_to(directory).as_posix().encode("utf-8") + b"\0")
         digest.update(bytes.fromhex(_digest(path)))
+    return digest.hexdigest()
+
+
+def fingerprint(records: Sequence[BaseModel]) -> str:
+    digest = hashlib.sha256()
+    for record in records:
+        line = json.dumps(
+            record.model_dump(
+                mode="json", exclude={"section_starts"} if isinstance(record, Document) else set()
+            ),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        digest.update((line + "\n").encode())
     return digest.hexdigest()
 
 
